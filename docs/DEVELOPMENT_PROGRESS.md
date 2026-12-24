@@ -18,7 +18,7 @@
 - [x] PostgreSQL and Docker Compose
 - [x] Prisma configuration
 - [x] Database schema and migrations
-- [ ] Environment configuration
+- [x] Environment configuration
 - [ ] Express skeleton and health checks
 - [ ] Database connectivity and initial tests
 
@@ -118,6 +118,22 @@
   of 5 database connections per process.
 - Verified migration status, schema compatibility, database
   connectivity and initial read queries.
+
+### Environment Configuration
+
+- Centralized environment validation using Zod 4.
+- Typed and immutable application configuration.
+- Fail-fast validation of required environment variables.
+- Separate 256-bit secrets for JWT, CSRF, OAuth flow
+  and rental verification mechanisms.
+- Exact application origin and OAuth callback validation.
+- HTTPS enforcement and required Google credentials
+  in production.
+- Removed hardcoded port and direct environment access
+  from Prisma Client configuration.
+- Actual credentials excluded from version control.
+- Feature-specific provider validation to be added
+  when integrating those providers.
 
 ## Upcoming Phases
 
