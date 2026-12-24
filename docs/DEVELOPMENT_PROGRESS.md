@@ -1,158 +1,24 @@
-# RentLoop — Development Progress
-
-## Completed Phases
-
+RentLoop — Development Progress
+Status: Phase 5 complete; Phase 6 next.
+Last updated: 2026-12-24 (Day 2)
+Completed Phases
 - [x] Phase 1 — Requirements and Planning
 - [x] Phase 2 — High-Level System Design
 - [x] Phase 3 — Database Design
 - [x] Phase 4 — API Design and Contracts
-
-## Phase 5 — Project Initialization
-
-## Phase 5 — Project Initialization
-
-- [x] Development environment verification
-- [x] Git initialization and project structure
-- [x] Express and TypeScript setup
-- [x] React and Vite setup
-- [x] PostgreSQL and Docker Compose
-- [x] Prisma configuration
-- [x] Database schema and migrations
-- [x] Environment configuration
-- [x] Express skeleton and health checks
-- [ ] Database connectivity and initial tests
-
-## Environment Decisions
-
-- Node.js: v26.13.0 LTS
-- npm: v11.20.0
-- Development OS: Windows
-- Container engine: Docker Desktop with WSL2
-- Database: PostgreSQL
-- Local PostgreSQL host port: 5433
-- Container PostgreSQL port: 5432
-- Repository: Single repository with independent frontend
-  and backend applications.
-
-## Implementation Decisions
-
-### Backend Setup
-
-- Express 5 with TypeScript 6.
-- ES modules with NodeNext module resolution.
-- Strict TypeScript configuration.
-- tsx for development and automatic server restart.
-- tsc for production builds.
-- Separate app.ts and server.ts for testability.
-- Backend development port: 5000.
-- Implemented initial GET /health/live endpoint.
-- Type checking and production build verified.
-
-### Frontend Setup
-
-- React with Vite and TypeScript.
-- Tailwind CSS with the Vite plugin.
-- shadcn/ui with a neutral base theme.
-- React Router in declarative mode.
-- Lucide React for icons.
-- Oxlint for static code analysis.
-- Configured @/ path aliases.
-- Frontend development port: 5173.
-- Configured Vite proxy for /api and /health.
-- Same-origin API requests during local development.
-- Production build and lint checks verified.
-- Added a targeted Oxlint exception for shadcn's
-  generated buttonVariants export.
-
-### PostgreSQL and Docker Setup
-
-- PostgreSQL 17.12 using the official Docker image.
-- Docker Compose for local database infrastructure.
-- Docker Desktop with WSL2 backend.
-- Database name: rentloop.
-- Local development database user: rentloop.
-- Host port 5433 mapped to container port 5432.
-- Database port bound to 127.0.0.1 for local access.
-- Existing Windows PostgreSQL instance remains unaffected.
-- Named volume postgres_data for persistent storage.
-- Configured pg_isready health checks.
-- Configured unless-stopped restart policy.
-- Database timezone configured as UTC.
-- Rental calendar dates handled explicitly in IST.
-- Database credentials managed through root .env.
-- Committed .env.example without actual credentials.
-- Verified container health, port availability and
-  authenticated PostgreSQL connection using psql.
-- Database schema will be managed exclusively through
-  reviewed Prisma migrations.
-- Same PostgreSQL major version will be used across
-  development, CI and production.
-
-### Prisma ORM Configuration
-
-- Prisma ORM 7, with matching pinned CLI, client and adapter versions.
-- PostgreSQL driver adapter using @prisma/adapter-pg.
-- Prisma Client configured for ESM and NodeNext.
-- Generated client output: backend/src/generated/prisma.
-- Database URL loaded from backend environment variables.
-- Prisma CLI database connectivity verified.
-- Prisma Migrate will manage all database migrations.
-- Generated client, shared connection pool and schema
-  implementation pending Step 5.7.
-
-### Database Schema and Migrations
-
-- Created all 12 domain tables through a canonical SQL-first
-  Prisma migration.
-- Preserved PostgreSQL CHECK constraints, partial unique
-  indexes, composite keys, expression indexes, generated
-  columns and deferrable uniqueness.
-- Introspected the database using Prisma.
-- Applied PascalCase model names and camelCase field names
-  using @map and @@map.
-- Corrected introspected one-to-many relationships for
-  session token history and listing bookings.
-- Seeded 7 categories and 5 initial colleges.
-- Generated the type-safe Prisma Client.
-- Configured a shared Prisma Client with a bounded pool
-  of 5 database connections per process.
-- Verified migration status, schema compatibility, database
-  connectivity and initial read queries.
-
-### Environment Configuration
-
-- Centralized environment validation using Zod 4.
-- Typed and immutable application configuration.
-- Fail-fast validation of required environment variables.
-- Separate 256-bit secrets for JWT, CSRF, OAuth flow
-  and rental verification mechanisms.
-- Exact application origin and OAuth callback validation.
-- HTTPS enforcement and required Google credentials
-  in production.
-- Removed hardcoded port and direct environment access
-  from Prisma Client configuration.
-- Actual credentials excluded from version control.
-- Feature-specific provider validation to be added
-  when integrating those providers.
-
-### Express Application Foundation
-
-- Added Helmet security headers with environment-specific HTTPS settings.
-- Implemented server-generated UUID request IDs.
-- Added structured request logging without sensitive payloads.
-- Implemented AppError and centralized error handling.
-- Standardized error responses according to API_CONTRACTS.md.
-- Added consistent 404 responses for unknown routes.
-- Implemented independent liveness and database readiness endpoints.
-- Added bounded database readiness queries and migration verification.
-- Verified recovery after temporarily stopping the database.
-- Preserved testable separation of app.ts and server.ts.
-- Authentication-specific middleware and route-level body parsing
-  will be implemented with the relevant modules.
-
-## Upcoming Phases
-
-- [ ] Phase 6 — Authentication and Onboarding
+- [x] Phase 5 — Project Initialization and Development Environment Setup
+Current Phase — Authentication and Onboarding
+- [ ] Configure Google OAuth credentials and validate provider configuration.
+- [ ] Implement authorization-code flow with OIDC, state, nonce and PKCE.
+- [ ] Implement Google identity upsert and application session creation.
+- [ ] Implement access JWT signing and verification (15-minute maximum).
+- [ ] Implement opaque refresh tokens, hashing, rotation, reuse detection and session revocation (7-day absolute lifetime).
+- [ ] Implement HttpOnly cookies, exact Origin checks and session-bound CSRF protection.
+- [ ] Implement session probe, refresh, logout and authentication middleware.
+- [ ] Implement profile, college onboarding and onboarding guard.
+- [ ] Add authentication and onboarding integration tests, including concurrent refresh.
+- [ ] Verify Google sign-in end to end and update API documentation.
+Upcoming Phases
 - [ ] Phase 7 — Listings and Availability
 - [ ] Phase 8 — Booking Engine and Concurrency Control
 - [ ] Phase 9 — Handover, Return and Rental Lifecycle
@@ -160,3 +26,61 @@
 - [ ] Phase 11 — Reviews, Notifications and Background Jobs
 - [ ] Phase 12 — Testing, Docker and CI/CD
 - [ ] Phase 13 — Deployment and Documentation
+Environment Decisions
+Component	Configuration
+Runtime	Node.js v26.13.0 LTS; npm v11.20.0
+Development	Windows, VS Code, PowerShell
+Repository	Single Git repository; independent frontend and backend packages and lockfiles
+Frontend	http://localhost:5173
+Backend	http://localhost:5000
+Container engine	Docker Desktop with WSL2
+PostgreSQL	17.12; development database rentloop; isolated test database rentloop_test
+Database access	Windows host 127.0.0.1:5433 → container port 5432
+Time handling	Database timezone UTC; inclusive rental calendar dates interpreted in IST
+Implementation Decisions — Phase 5
+Backend and Frontend
+- Express 5, TypeScript 6, strict compiler configuration, ESM and NodeNext module resolution; tsx for development and tsc for production builds.
+- Separate app.ts and server.ts for testability; server startup handles listen errors.
+- React, Vite, TypeScript, Tailwind CSS via Vite plugin, shadcn/ui (neutral base theme), React Router declarative mode and Lucide React.
+- Configured @/ aliases and Vite proxy for /api and /health; browser requests use the same origin in development.
+- Oxlint used for backend and frontend; targeted exception for shadcn's generated buttonVariants export.
+- Development and production builds verified.
+PostgreSQL and Docker
+- Official PostgreSQL 17.12 image managed through Docker Compose; use PostgreSQL 17 in local development, CI and production.
+- Local user rentloop; database published only on loopback port 5433, leaving the existing Windows port 5432 installation untouched.
+- Persistent postgres_data named volume, pg_isready health check and unless-stopped restart policy.
+- Container health, mapped port and authenticated connection verified.
+Prisma and Database Integrity
+- Maintained Prisma ORM 7; pinned matching CLI, Client and PostgreSQL adapter versions; exact versions recorded in package files and lockfiles.
+- One shared Prisma Client per process, using @prisma/adapter-pg and a bounded pool of five connections.
+- Generated ESM client under backend/src/generated/prisma; generated files excluded from Git and linting.
+- All 12 domain tables implemented through the canonical SQL-first Prisma migration (0_init); seeded seven categories and five initial colleges (college migration 1_seed_colleges).
+- Reviewed Prisma introspection; PascalCase models and camelCase fields preserve physical snake_case names through @map and @@map.
+- Corrected Prisma-side one-to-many relationships for session token history and listing booking history; retained conditional unique indexes.
+- Native CHECK constraints, partial and expression indexes, composite foreign keys, generated booking total and deferrable image-position uniqueness remain enforced in PostgreSQL.
+- Treat booking total as read-only; never assume listing ID or session ID is globally unique because of a partial unique index.
+- Use parameterized raw SQL through the same Prisma transaction client for specialized operations. Review all migrations before application; never edit applied migrations or use db push for production.
+- Migration status, schema compatibility, generated client connectivity and reference-data reads verified.
+Configuration and HTTP Foundation
+- Centralized typed, immutable Zod 4 configuration with fail-fast validation; root Compose and backend environment files separated. Only placeholder .env.example files are committed.
+- Independent 256-bit secrets for access JWT, CSRF, OAuth flow and rental verification; exact application origin and callback validation; HTTPS and Google credentials required in production.
+- Helmet security headers with local-development settings; server-generated UUID request IDs, safe structured logging, consistent API error envelopes, AppError, centralized error middleware and JSON 404 responses.
+- Independent GET /health/live and GET /health/ready endpoints; readiness uses bounded database queries and checks required migrations. Database outage and recovery verified.
+- Feature-specific authentication, authorization, throttling, route-level body parsing and provider validation will be added with each module.
+Automated Testing
+- Vitest and Supertest configured with six initial integration tests for liveness, readiness, request IDs/security headers, standardized errors and seeded categories/colleges.
+- Tests use isolated rentloop_test database with the same migrations, guarded database-name validation and independent test secrets.
+- Backend lint, type checking, production build and initial integration tests reported verified.
+- Cross-file test parallelism disabled initially; concurrent transaction tests will execute inside relevant integration tests.
+Open Implementation Notes
+- Google OAuth credentials and provider integration are next; Cloudinary/email credentials and feature-specific checks are pending their respective modules.
+- Keep readiness migration requirements synchronized with future schema changes.
+- Preserve the custom migration SQL when reviewing ORM-generated changes; Prisma does not express every PostgreSQL constraint.
+- Initial smoke tests do not establish correctness of refresh-token rotation, booking concurrency, lifecycle transitions or the outbox. Add real PostgreSQL integration tests as these features are implemented.
+- Production privileges, Docker packaging, CI/CD, deployment and OpenAPI completion remain pending.
+Source of Truth
+- REQUIREMENTS.md v1.1
+- ARCHITECTURE.md v1.2
+- DATABASE_DESIGN.md v1.1
+- API_CONTRACTS.md v1.0
+Update this tracker after each implementation task. Keep finalized technical decisions version-controlled and synchronize major phase checkpoints with the project sources.
