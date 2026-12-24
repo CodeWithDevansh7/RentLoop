@@ -9,11 +9,13 @@
 
 ## Phase 5 — Project Initialization
 
+## Phase 5 — Project Initialization
+
 - [x] Development environment verification
-- [ ] Git initialization and project structure
-- [ ] Express and TypeScript setup
-- [ ] React and Vite setup
-- [ ] PostgreSQL and Docker Compose
+- [x] Git initialization and project structure
+- [x] Express and TypeScript setup
+- [x] React and Vite setup
+- [x] PostgreSQL and Docker Compose
 - [ ] Prisma configuration
 - [ ] Database schema and migrations
 - [ ] Environment configuration
@@ -31,6 +33,60 @@
 - Container PostgreSQL port: 5432
 - Repository: Single repository with independent frontend
   and backend applications.
+
+## Implementation Decisions
+
+### Backend Setup
+
+- Express 5 with TypeScript 6.
+- ES modules with NodeNext module resolution.
+- Strict TypeScript configuration.
+- tsx for development and automatic server restart.
+- tsc for production builds.
+- Separate app.ts and server.ts for testability.
+- Backend development port: 5000.
+- Implemented initial GET /health/live endpoint.
+- Type checking and production build verified.
+
+### Frontend Setup
+
+- React with Vite and TypeScript.
+- Tailwind CSS with the Vite plugin.
+- shadcn/ui with a neutral base theme.
+- React Router in declarative mode.
+- Lucide React for icons.
+- Oxlint for static code analysis.
+- Configured @/ path aliases.
+- Frontend development port: 5173.
+- Configured Vite proxy for /api and /health.
+- Same-origin API requests during local development.
+- Production build and lint checks verified.
+- Added a targeted Oxlint exception for shadcn's
+  generated buttonVariants export.
+
+### PostgreSQL and Docker Setup
+
+- PostgreSQL 17.12 using the official Docker image.
+- Docker Compose for local database infrastructure.
+- Docker Desktop with WSL2 backend.
+- Database name: rentloop.
+- Local development database user: rentloop.
+- Host port 5433 mapped to container port 5432.
+- Database port bound to 127.0.0.1 for local access.
+- Existing Windows PostgreSQL instance remains unaffected.
+- Named volume postgres_data for persistent storage.
+- Configured pg_isready health checks.
+- Configured unless-stopped restart policy.
+- Database timezone configured as UTC.
+- Rental calendar dates handled explicitly in IST.
+- Database credentials managed through root .env.
+- Committed .env.example without actual credentials.
+- Verified container health, port availability and
+  authenticated PostgreSQL connection using psql.
+- Database schema will be managed exclusively through
+  reviewed Prisma migrations.
+- Same PostgreSQL major version will be used across
+  development, CI and production.
 
 ## Upcoming Phases
 
