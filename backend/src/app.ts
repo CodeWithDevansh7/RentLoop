@@ -1,14 +1,42 @@
 import express from "express";
+import helmet from "helmet";
+
+import { env } from "./config/env.js";
+import { requestContext } from "./middleware/request-context.js";
+import { notFound } from "./middleware/not-found.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import healthRoutes from "./routes/health.routes.js";
 
 const app = express();
 
-app.use(express.json());
+const isProduction = env.NODE_ENV === "production";
 
-app.get("/health/live", (req, res) => {
+app.disable("x-powered-by");
+
+app.use(requestContext);
+
+app.use(helmet({
+    strictTransportSecurity: isProduction
+        ? { maxAge: 31536000 }
+        : false,
+    contentSecurityPolicy: {
+        directives: {
+            "upgrade-insecure-requests": isProduction ? [] : null
+        }
+    }
+}));
+
+app.use((_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
-    res.status(200).json({
-        status: "ok"
-    });
+    next();
 });
+
+app.use("/health", healthRoutes);
+
+// Feature routers will be registered here under /api/v1.
+
+app.use(notFound);
+
+app.use(errorHandler);
 
 export default app;

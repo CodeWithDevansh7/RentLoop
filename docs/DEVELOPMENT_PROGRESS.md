@@ -19,7 +19,7 @@
 - [x] Prisma configuration
 - [x] Database schema and migrations
 - [x] Environment configuration
-- [ ] Express skeleton and health checks
+- [x] Express skeleton and health checks
 - [ ] Database connectivity and initial tests
 
 ## Environment Decisions
@@ -134,6 +134,21 @@
 - Actual credentials excluded from version control.
 - Feature-specific provider validation to be added
   when integrating those providers.
+
+### Express Application Foundation
+
+- Added Helmet security headers with environment-specific HTTPS settings.
+- Implemented server-generated UUID request IDs.
+- Added structured request logging without sensitive payloads.
+- Implemented AppError and centralized error handling.
+- Standardized error responses according to API_CONTRACTS.md.
+- Added consistent 404 responses for unknown routes.
+- Implemented independent liveness and database readiness endpoints.
+- Added bounded database readiness queries and migration verification.
+- Verified recovery after temporarily stopping the database.
+- Preserved testable separation of app.ts and server.ts.
+- Authentication-specific middleware and route-level body parsing
+  will be implemented with the relevant modules.
 
 ## Upcoming Phases
 
