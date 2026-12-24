@@ -17,7 +17,7 @@
 - [x] React and Vite setup
 - [x] PostgreSQL and Docker Compose
 - [x] Prisma configuration
-- [ ] Database schema and migrations
+- [x] Database schema and migrations
 - [ ] Environment configuration
 - [ ] Express skeleton and health checks
 - [ ] Database connectivity and initial tests
@@ -99,6 +99,25 @@
 - Prisma Migrate will manage all database migrations.
 - Generated client, shared connection pool and schema
   implementation pending Step 5.7.
+
+### Database Schema and Migrations
+
+- Created all 12 domain tables through a canonical SQL-first
+  Prisma migration.
+- Preserved PostgreSQL CHECK constraints, partial unique
+  indexes, composite keys, expression indexes, generated
+  columns and deferrable uniqueness.
+- Introspected the database using Prisma.
+- Applied PascalCase model names and camelCase field names
+  using @map and @@map.
+- Corrected introspected one-to-many relationships for
+  session token history and listing bookings.
+- Seeded 7 categories and 5 initial colleges.
+- Generated the type-safe Prisma Client.
+- Configured a shared Prisma Client with a bounded pool
+  of 5 database connections per process.
+- Verified migration status, schema compatibility, database
+  connectivity and initial read queries.
 
 ## Upcoming Phases
 
