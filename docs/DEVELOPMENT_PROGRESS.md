@@ -16,7 +16,7 @@
 - [x] Express and TypeScript setup
 - [x] React and Vite setup
 - [x] PostgreSQL and Docker Compose
-- [ ] Prisma configuration
+- [x] Prisma configuration
 - [ ] Database schema and migrations
 - [ ] Environment configuration
 - [ ] Express skeleton and health checks
@@ -87,6 +87,18 @@
   reviewed Prisma migrations.
 - Same PostgreSQL major version will be used across
   development, CI and production.
+
+### Prisma ORM Configuration
+
+- Prisma ORM 7, with matching pinned CLI, client and adapter versions.
+- PostgreSQL driver adapter using @prisma/adapter-pg.
+- Prisma Client configured for ESM and NodeNext.
+- Generated client output: backend/src/generated/prisma.
+- Database URL loaded from backend environment variables.
+- Prisma CLI database connectivity verified.
+- Prisma Migrate will manage all database migrations.
+- Generated client, shared connection pool and schema
+  implementation pending Step 5.7.
 
 ## Upcoming Phases
 
