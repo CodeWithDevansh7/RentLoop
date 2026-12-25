@@ -1,0 +1,11 @@
+export const AUTH_CONSTANTS = {
+    ACCESS_TOKEN_TTL_SECONDS: 15 * 60,
+
+    SESSION_TTL_SECONDS: 7 * 24 * 60 * 60,
+
+    OAUTH_FLOW_TTL_SECONDS: 10 * 60,
+
+    REFRESH_TOKEN_BYTES: 32,
+
+    CSRF_NONCE_BYTES: 32,
+} as const;
