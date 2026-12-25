@@ -7,6 +7,8 @@ import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import healthRoutes from "./routes/health.routes.js";
 
+import cookieParser from "cookie-parser";
+
 const app = express();
 
 const isProduction = env.NODE_ENV === "production";
@@ -30,6 +32,8 @@ app.use((_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     next();
 });
+
+app.use(cookieParser());
 
 app.use("/health", healthRoutes);
 
