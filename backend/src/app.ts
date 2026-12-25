@@ -8,6 +8,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import healthRoutes from "./routes/health.routes.js";
 
 import cookieParser from "cookie-parser";
+import authRoutes from "./modules/auth/auth.routes.js";
 
 const app = express();
 
@@ -37,7 +38,7 @@ app.use(cookieParser());
 
 app.use("/health", healthRoutes);
 
-// Feature routers will be registered here under /api/v1.
+app.use("/api/v1/auth", authRoutes);
 
 app.use(notFound);
 
