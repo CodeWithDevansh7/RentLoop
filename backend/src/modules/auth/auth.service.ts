@@ -3,6 +3,27 @@ import * as oidc from "openid-client";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
 
+import  prisma  from "../../db/prisma.js";
+
+import { AUTH_CONSTANTS } from "./auth.constants.js";
+
+import {
+    upsertGoogleUser,
+    getDatabaseTime,
+    createAuthSession,
+    createRefreshTokenRecord,
+} from "./auth.repository.js";
+
+import {
+    generateRefreshToken,
+    hashRefreshToken,
+} from "./utils/refresh-token.js";
+
+import {
+    accessTokenService,
+    csrfTokenService,
+} from "./auth.dependencies.js";
+
 import {
     getGoogleConfiguration,
     oauthFlowService,
@@ -16,6 +37,74 @@ import {
 import {
     parseOAuthCallbackUrl,
 } from "./validators/oauth-callback.validator.js";
+
+
+export async function createLoginSession(
+    identity: GoogleIdentity
+) {
+    const refreshToken = generateRefreshToken();
+
+    const tokenHash = hashRefreshToken(refreshToken);
+
+    return prisma.$transaction(
+        async tx => {
+            const user = await upsertGoogleUser(
+                tx,
+                identity
+            );
+
+            const now = await getDatabaseTime(tx);
+
+            const sessionExpiresAt = new Date(
+                now.getTime() +
+                AUTH_CONSTANTS.SESSION_TTL_SECONDS * 1000
+            );
+
+            const session = await createAuthSession(tx, {
+                userId: user.id,
+                createdAt: now,
+                expiresAt: sessionExpiresAt,
+            });
+
+            await createRefreshTokenRecord(tx, {
+                sessionId: session.id,
+                tokenHash,
+                generation: 1,
+                createdAt: now,
+                expiresAt: session.expiresAt,
+            });
+
+            const { token, accessExpiresAt } =
+                await accessTokenService.signAccessToken(
+                    {
+                        userId: user.id,
+                        sessionId: session.id,
+                        sessionExpiresAt: session.expiresAt,
+                    },
+                    now
+                );
+
+            const csrfToken =
+                csrfTokenService.generateCsrfToken(
+                    session.id
+                );
+
+            return {
+                accessToken: token,
+                refreshToken,
+                csrfToken,
+                accessExpiresAt,
+                sessionExpiresAt: session.expiresAt,
+
+                onboarded: user.collegeId !== null,
+            };
+        },
+        {
+            isolationLevel: "ReadCommitted",
+        }
+    );
+}
+
 
 export async function beginGoogleSignIn() {
     let configuration: oidc.Configuration;
