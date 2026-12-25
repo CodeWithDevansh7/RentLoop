@@ -1,7 +1,6 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 
-import { AppError } from "../../utils/app-error.js";
+import { createRateLimiter } from "../../middleware/rate-limit.js";
 
 import {
     requireAuthentication,
@@ -26,25 +25,12 @@ import {
 
 const router = Router();
 
-const profileWriteLimiter = rateLimit({
-    windowMs: 60 * 1000,
+const profileWriteLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 60,
-
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
 
     keyGenerator: (_req, res) =>
         getAuthContext(res).userId,
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many profile update requests"
-            )
-        );
-    },
 });
 
 router.get(

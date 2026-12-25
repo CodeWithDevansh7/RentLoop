@@ -1,5 +1,9 @@
 import type { ErrorRequestHandler } from "express";
+
 import { AppError } from "../utils/app-error.js";
+
+import { isTemporaryDatabaseError } from
+    "../utils/database-error.js";
 
 export const errorHandler: ErrorRequestHandler = (
     err: unknown,
@@ -16,12 +20,19 @@ export const errorHandler: ErrorRequestHandler = (
 
     if (err instanceof AppError) {
         error = err;
+    } else if (isTemporaryDatabaseError(err)) {
+        error = new AppError(
+            503,
+            "TEMPORARILY_UNAVAILABLE",
+            "Service temporarily unavailable."
+        );
     } else {
-        const type = typeof err === "object"
-            && err !== null
-            && "type" in err
-            ? err.type
-            : undefined;
+        const type =
+            typeof err === "object" &&
+            err !== null &&
+            "type" in err
+                ? err.type
+                : undefined;
 
         switch (type) {
             case "entity.parse.failed":
@@ -62,9 +73,14 @@ export const errorHandler: ErrorRequestHandler = (
         console.error({
             requestId: res.locals.requestId,
             code: error.code,
-            errorName: err instanceof Error
-                ? err.name
-                : "UnknownError"
+            errorName:
+                err instanceof AppError
+                    ? "AppError"
+                    : error.statusCode === 503
+                        ? "TemporaryServiceError"
+                        : err instanceof Error
+                            ? "UnexpectedError"
+                            : "UnknownError",
         });
     }
 
@@ -75,8 +91,8 @@ export const errorHandler: ErrorRequestHandler = (
             message: error.message,
             ...(error.details !== undefined
                 ? { details: error.details }
-                : {})
+                : {}),
         },
-        requestId: res.locals.requestId
+        requestId: res.locals.requestId,
     });
 };

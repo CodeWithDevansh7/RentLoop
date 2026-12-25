@@ -1,4 +1,4 @@
-import  prisma  from "../../db/prisma.js";
+import prisma from "../../db/prisma.js";
 import { AppError } from "../../utils/app-error.js";
 
 import {
@@ -15,6 +15,11 @@ import {
 import type {
     UpdateProfileInput,
 } from "./user.validator.js";
+
+import {
+    TRANSACTION_OPTIONS,
+    configureTransaction,
+} from "../../utils/transaction.js";
 
 export async function getMyProfile(userId: string) {
     const profile = await findUserProfile(
@@ -39,6 +44,8 @@ export async function updateMyProfile(
 ) {
     return prisma.$transaction(
         async tx => {
+            await configureTransaction(tx);
+
             const locked = await lockUser(tx, userId);
 
             if (!locked) {
@@ -116,9 +123,6 @@ export async function updateMyProfile(
                 collegeId
             );
         },
-
-        {
-            isolationLevel: "ReadCommitted",
-        }
+        TRANSACTION_OPTIONS
     );
 }

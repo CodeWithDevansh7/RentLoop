@@ -1,7 +1,6 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 
-import { AppError } from "../../utils/app-error.js";
+import { createRateLimiter } from "../../middleware/rate-limit.js";
 
 import {
     googleSignIn,
@@ -31,111 +30,49 @@ import {
     logout,
 } from "./session.controller.js";
 
-
 const router = Router();
 
+// OAuth rate limiting
+
 function createOAuthRateLimiter() {
-    return rateLimit({
-        windowMs: 15 * 60 * 1000,
+    return createRateLimiter({
+        windowMs: 15 * 60_000,
         limit: 30,
-
-        standardHeaders: "draft-8",
-        legacyHeaders: false,
-
-        handler: (_req, _res, next) => {
-            next(
-                new AppError(
-                    429,
-                    "RATE_LIMITED",
-                    "Too many authentication attempts. Please try again later."
-                )
-            );
-        },
     });
 }
 
-const refreshIpLimiter = rateLimit({
-    windowMs: 60 * 1000,
+// Refresh rate limiting
+
+const refreshIpLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 30,
-
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many refresh requests"
-            )
-        );
-    },
 });
 
-const refreshSessionLimiter = rateLimit({
-    windowMs: 60 * 1000,
+const refreshSessionLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 10,
 
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-
-    keyGenerator: (_req, res) => {
-        return getPreparedRefresh(res).sessionId;
-    },
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many refresh requests for this session"
-            )
-        );
-    },
+    keyGenerator: (_req, res) =>
+        getPreparedRefresh(res).sessionId,
 });
 
-const sessionProbeLimiter = rateLimit({
-    windowMs: 60 * 1000,
+// Session probe rate limiting
+
+const sessionProbeLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 60,
-
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many session requests"
-            )
-        );
-    },
 });
 
-const logoutIpLimiter = rateLimit({
-    windowMs: 60 * 1000,
+// Logout rate limiting
+
+const logoutIpLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 30,
-
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many logout requests"
-            )
-        );
-    },
 });
 
-const logoutSessionLimiter = rateLimit({
-    windowMs: 60 * 1000,
+const logoutSessionLimiter = createRateLimiter({
+    windowMs: 60_000,
     limit: 10,
-
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
 
     skip: (_req, res) =>
         getPreparedLogout(res) === null,
@@ -149,17 +86,9 @@ const logoutSessionLimiter = rateLimit({
 
         return context.sessionId;
     },
-
-    handler: (_req, _res, next) => {
-        next(
-            new AppError(
-                429,
-                "RATE_LIMITED",
-                "Too many logout requests for this session"
-            )
-        );
-    },
 });
+
+// Google OAuth routes
 
 router.get(
     "/google",
@@ -182,32 +111,35 @@ router.get(
     },
 
     createOAuthRateLimiter(),
-
     googleCallback
 );
+
+// Refresh route
 
 router.post(
     "/refresh",
 
     refreshIpLimiter,
-
     requireTrustedOrigin,
-
     requireEmptyAuthRequest,
-
     prepareRefreshRequest,
-
     refreshSessionLimiter,
 
     refreshSession
 );
 
+// Session probe route
+
 router.get(
     "/session",
+
     sessionProbeLimiter,
     requireNoAuthBody,
+
     getSession
 );
+
+// Logout route
 
 router.post(
     "/logout",
@@ -217,8 +149,8 @@ router.post(
     requireNoAuthBody,
     prepareLogoutRequest,
     logoutSessionLimiter,
+
     logout
 );
-
 
 export default router;

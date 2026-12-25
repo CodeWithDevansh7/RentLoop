@@ -26,6 +26,11 @@ import type {
     AccessTokenClaims,
 } from "./utils/access-token.js";
 
+import {
+    TRANSACTION_OPTIONS,
+    configureTransaction
+} from "../../utils/transaction.js";
+
 interface RefreshInput {
     refreshToken: unknown;
     accessToken: unknown;
@@ -137,6 +142,8 @@ export async function rotateRefreshToken(
 
     return prisma.$transaction(
         async tx => {
+            await configureTransaction(tx);
+
             const locked = await lockAuthSession(
                 tx,
                 context.sessionId
@@ -252,8 +259,6 @@ export async function rotateRefreshToken(
                 sessionExpiresAt: session.expiresAt,
             } as const;
         },
-        {
-            isolationLevel: "ReadCommitted",
-        }
+        TRANSACTION_OPTIONS,
     );
 }

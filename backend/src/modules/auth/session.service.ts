@@ -19,6 +19,11 @@ import {
     isValidRefreshToken,
 } from "./utils/refresh-token.js";
 
+import {
+    TRANSACTION_OPTIONS,
+    configureTransaction
+} from "../../utils/transaction.js";
+
 interface CredentialInput {
     accessToken: unknown;
     refreshToken: unknown;
@@ -419,6 +424,8 @@ export async function logoutSession(
 ): Promise<void> {
     await prisma.$transaction(
         async tx => {
+            await configureTransaction(tx);
+
             const locked = await lockAuthSession(
                 tx,
                 context.sessionId
@@ -478,9 +485,6 @@ export async function logoutSession(
                 now
             );
         },
-
-        {
-            isolationLevel: "ReadCommitted",
-        }
+        TRANSACTION_OPTIONS
     );
 }

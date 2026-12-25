@@ -38,6 +38,11 @@ import {
     parseOAuthCallbackUrl,
 } from "./validators/oauth-callback.validator.js";
 
+import {
+    TRANSACTION_OPTIONS,
+    configureTransaction
+} from "../../utils/transaction.js";
+
 
 export async function createLoginSession(
     identity: GoogleIdentity
@@ -48,6 +53,8 @@ export async function createLoginSession(
 
     return prisma.$transaction(
         async tx => {
+            await configureTransaction(tx);
+
             const user = await upsertGoogleUser(
                 tx,
                 identity
@@ -99,9 +106,7 @@ export async function createLoginSession(
                 onboarded: user.collegeId !== null,
             };
         },
-        {
-            isolationLevel: "ReadCommitted",
-        }
+        TRANSACTION_OPTIONS,
     );
 }
 
