@@ -1,22 +1,69 @@
-import { Button } from "@/components/ui/button";
-import { Package } from "lucide-react";
+import {
+    BrowserRouter,
+    Navigate,
+    Route,
+    Routes,
+} from "react-router-dom";
 
-function App() {
+import {
+    AuthProvider,
+} from "./features/auth/auth-provider";
+
+import {
+    AuthBoundary,
+    RequireGuest,
+    RequireAuthentication,
+    RequireOnboarding,
+    RequireIncompleteOnboarding,
+} from "./features/auth/auth-guards";
+
+import LoginPage from "./pages/login-page";
+import OnboardingPage from "./pages/onboarding-page";
+import DashboardPage from "./pages/dashboard-page";
+
+export default function App() {
     return (
-        <main className="min-h-screen flex flex-col items-center justify-center gap-6">
-            <Package className="size-12" />
+        <BrowserRouter>
+            <AuthProvider>
+                <AuthBoundary>
+                    <Routes>
+                        <Route
+                            path="/"
+                            element={<Navigate to="/login" replace />}
+                        />
 
-            <h1 className="text-4xl font-bold">
-                RentLoop
-            </h1>
+                        <Route element={<RequireGuest />}>
+                            <Route
+                                path="/login"
+                                element={<LoginPage />}
+                            />
+                        </Route>
 
-            <p className="text-muted-foreground">
-                Frontend setup completed successfully.
-            </p>
+                        <Route element={<RequireAuthentication />}>
+                            <Route
+                                element={<RequireIncompleteOnboarding />}
+                            >
+                                <Route
+                                    path="/onboarding"
+                                    element={<OnboardingPage />}
+                                />
+                            </Route>
 
-            <Button>Get Started</Button>
-        </main>
+                            <Route element={<RequireOnboarding />}>
+                                <Route
+                                    path="/dashboard"
+                                    element={<DashboardPage />}
+                                />
+                            </Route>
+                        </Route>
+
+                        <Route
+                            path="*"
+                            element={<Navigate to="/" replace />}
+                        />
+                    </Routes>
+                </AuthBoundary>
+            </AuthProvider>
+        </BrowserRouter>
     );
 }
-
-export default App;
