@@ -233,4 +233,69 @@ describe("Frontend authentication client", () => {
             new Headers(options.headers).get("X-CSRF-Token")
         ).toBe(CSRF);
     });
+
+    it("does not refresh when a missing access token belongs to an invalid session", async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(
+                failure(401, "AUTH_REQUIRED")
+            )
+            .mockResolvedValueOnce(
+                failure(401, "INVALID_SESSION")
+            );
+
+        vi.stubGlobal("fetch", fetchMock);
+
+        const {
+            apiRequest,
+            SessionEndedError,
+        } = await import(
+            "../src/features/auth/auth-client"
+        );
+
+        await expect(
+            apiRequest("/users/me")
+        ).rejects.toBeInstanceOf(SessionEndedError);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        expect(fetchMock.mock.calls[1][0]).toBe(
+            "/api/v1/auth/session"
+        );
+
+        expect(fetchMock.mock.calls.some(
+            ([path]) => path === "/api/v1/auth/refresh"
+        )).toBe(false);
+    });
+
+    it("rejects protected requests after the browser session changes", async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValue(success(user));
+
+        vi.stubGlobal("fetch", fetchMock);
+
+        const {
+            apiRequest,
+            SessionEndedError,
+        } = await import(
+            "../src/features/auth/auth-client"
+        );
+
+        await apiRequest("/users/me");
+
+        const differentCsrf =
+            `${"c".repeat(43)}.${"d".repeat(43)}`;
+
+        document.cookie = `rl_csrf=${differentCsrf}`;
+
+        await expect(
+            apiRequest("/users/me", {
+                method: "PATCH",
+                body: JSON.stringify({
+                    department: "Computer Science",
+                }),
+            })
+        ).rejects.toBeInstanceOf(SessionEndedError);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
 });
