@@ -1,6 +1,6 @@
 RentLoop — Development Progress
-Status: Phase 5 complete; Phase 6 next.
-Last updated: 2026-12-24 (Day 2)
+Status: Phase 6 — Authentication and Onboarding (In Progress)
+Last updated: 2026-12-25 (Day 3)
 Completed Phases
 - [x] Phase 1 — Requirements and Planning
 - [x] Phase 2 — High-Level System Design
@@ -8,7 +8,11 @@ Completed Phases
 - [x] Phase 4 — API Design and Contracts
 - [x] Phase 5 — Project Initialization and Development Environment Setup
 Current Phase — Authentication and Onboarding
-- [ ] Configure Google OAuth credentials and validate provider configuration.
+- [x] Configure Google Cloud project, OAuth audience,
+      development client credentials and callback URI.
+- [x] Install authentication dependencies and verify
+      Google OIDC discovery and ESM compatibility.
+- [ ] Verify real Google OAuth credential exchange.
 - [ ] Implement authorization-code flow with OIDC, state, nonce and PKCE.
 - [ ] Implement Google identity upsert and application session creation.
 - [ ] Implement access JWT signing and verification (15-minute maximum).
