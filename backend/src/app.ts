@@ -5,10 +5,13 @@ import { env } from "./config/env.js";
 import { requestContext } from "./middleware/request-context.js";
 import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
-import healthRoutes from "./routes/health.routes.js";
 
 import cookieParser from "cookie-parser";
+
+import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
+import userRoutes from "./modules/users/user.routes.js";
+import catalogRoutes from "./modules/catalog/catalog.routes.js";
 
 const app = express();
 
@@ -39,9 +42,10 @@ app.use(cookieParser());
 app.use("/health", healthRoutes);
 
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/users", userRoutes);
+app.use("/api/v1", catalogRoutes);
 
 app.use(notFound);
-
 app.use(errorHandler);
 
 export default app;

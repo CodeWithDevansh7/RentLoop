@@ -75,3 +75,21 @@ export const requireSessionCsrf: RequestHandler = (
 
     next();
 };
+
+export const requireOnboarding: RequestHandler = (
+    _req,
+    res,
+    next
+) => {
+    const auth = getAuthContext(res);
+
+    if (auth.collegeId === null) {
+        throw new AppError(
+            403,
+            "ONBOARDING_REQUIRED",
+            "Complete your profile before continuing"
+        );
+    }
+
+    next();
+};
