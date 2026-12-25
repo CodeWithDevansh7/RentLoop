@@ -174,3 +174,36 @@ export const requireEmptyAuthRequest: RequestHandler = (
         next();
     });
 };
+
+export const requireNoAuthBody: RequestHandler = (
+    req,
+    _res,
+    next
+) => {
+    if (Object.keys(req.query).length !== 0) {
+        throw new AppError(
+            400,
+            "VALIDATION_ERROR",
+            "Query parameters are not allowed"
+        );
+    }
+
+    const contentLength =
+        req.get("Content-Length");
+
+    if (
+        req.get("Transfer-Encoding") !== undefined ||
+        (
+            contentLength !== undefined &&
+            contentLength !== "0"
+        )
+    ) {
+        throw new AppError(
+            400,
+            "INVALID_REQUEST",
+            "Request body is not allowed"
+        );
+    }
+
+    next();
+};

@@ -21,7 +21,16 @@ import {
 import {
     requireTrustedOrigin,
     requireEmptyAuthRequest,
+    requireNoAuthBody,
 } from "./middleware/auth-request.middleware.js";
+
+import {
+    getSession,
+    prepareLogoutRequest,
+    getPreparedLogout,
+    logout,
+} from "./session.controller.js";
+
 
 const router = Router();
 
@@ -85,6 +94,73 @@ const refreshSessionLimiter = rateLimit({
     },
 });
 
+const sessionProbeLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    handler: (_req, _res, next) => {
+        next(
+            new AppError(
+                429,
+                "RATE_LIMITED",
+                "Too many session requests"
+            )
+        );
+    },
+});
+
+const logoutIpLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    handler: (_req, _res, next) => {
+        next(
+            new AppError(
+                429,
+                "RATE_LIMITED",
+                "Too many logout requests"
+            )
+        );
+    },
+});
+
+const logoutSessionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    skip: (_req, res) =>
+        getPreparedLogout(res) === null,
+
+    keyGenerator: (_req, res) => {
+        const context = getPreparedLogout(res);
+
+        if (!context) {
+            throw new Error("Missing logout session");
+        }
+
+        return context.sessionId;
+    },
+
+    handler: (_req, _res, next) => {
+        next(
+            new AppError(
+                429,
+                "RATE_LIMITED",
+                "Too many logout requests for this session"
+            )
+        );
+    },
+});
+
 router.get(
     "/google",
     createOAuthRateLimiter(),
@@ -124,6 +200,24 @@ router.post(
     refreshSessionLimiter,
 
     refreshSession
+);
+
+router.get(
+    "/session",
+    sessionProbeLimiter,
+    requireNoAuthBody,
+    getSession
+);
+
+router.post(
+    "/logout",
+
+    logoutIpLimiter,
+    requireTrustedOrigin,
+    requireNoAuthBody,
+    prepareLogoutRequest,
+    logoutSessionLimiter,
+    logout
 );
 
 
