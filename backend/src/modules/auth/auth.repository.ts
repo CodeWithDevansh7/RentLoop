@@ -101,3 +101,97 @@ export async function createRefreshTokenRecord(
         },
     });
 }
+
+
+export async function findRefreshTokenByHash(
+    db: Prisma.TransactionClient,
+    tokenHash: Uint8Array
+) {
+    return db.refreshToken.findUnique({
+        where: {
+            tokenHash: Uint8Array.from(tokenHash),
+        },
+
+        select: {
+            id: true,
+            sessionId: true,
+            generation: true,
+            consumedAt: true,
+            expiresAt: true,
+        },
+    });
+}
+
+export async function lockAuthSession(
+    tx: Prisma.TransactionClient,
+    sessionId: string
+): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id
+        FROM auth_sessions
+        WHERE id = ${sessionId}::uuid
+        FOR UPDATE
+    `;
+
+    return rows.length === 1;
+}
+
+export async function findAuthSession(
+    db: Prisma.TransactionClient,
+    sessionId: string
+) {
+    return db.authSession.findUnique({
+        where: {
+            id: sessionId,
+        },
+
+        select: {
+            id: true,
+            userId: true,
+            expiresAt: true,
+            revokedAt: true,
+        },
+    });
+}
+
+export async function consumeRefreshToken(
+    tx: Prisma.TransactionClient,
+    tokenId: string,
+    now: Date
+) {
+    return tx.refreshToken.update({
+        where: {
+            id: tokenId,
+        },
+
+        data: {
+            consumedAt: now,
+        },
+
+        select: {
+            id: true,
+        },
+    });
+}
+
+export async function revokeAuthSession(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    reason: "LOGOUT" | "TOKEN_REUSE",
+    now: Date
+) {
+    return tx.authSession.update({
+        where: {
+            id: sessionId,
+        },
+
+        data: {
+            revokedAt: now,
+            revokeReason: reason,
+        },
+
+        select: {
+            id: true,
+        },
+    });
+}

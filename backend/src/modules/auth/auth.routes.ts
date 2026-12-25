@@ -12,6 +12,17 @@ import {
     authCookieService,
 } from "./auth.dependencies.js";
 
+import {
+    prepareRefreshRequest,
+    refreshSession,
+    getPreparedRefresh,
+} from "./refresh.controller.js";
+
+import {
+    requireTrustedOrigin,
+    requireEmptyAuthRequest,
+} from "./middleware/auth-request.middleware.js";
+
 const router = Router();
 
 function createOAuthRateLimiter() {
@@ -33,6 +44,46 @@ function createOAuthRateLimiter() {
         },
     });
 }
+
+const refreshIpLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    handler: (_req, _res, next) => {
+        next(
+            new AppError(
+                429,
+                "RATE_LIMITED",
+                "Too many refresh requests"
+            )
+        );
+    },
+});
+
+const refreshSessionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+
+    keyGenerator: (_req, res) => {
+        return getPreparedRefresh(res).sessionId;
+    },
+
+    handler: (_req, _res, next) => {
+        next(
+            new AppError(
+                429,
+                "RATE_LIMITED",
+                "Too many refresh requests for this session"
+            )
+        );
+    },
+});
 
 router.get(
     "/google",
@@ -58,5 +109,22 @@ router.get(
 
     googleCallback
 );
+
+router.post(
+    "/refresh",
+
+    refreshIpLimiter,
+
+    requireTrustedOrigin,
+
+    requireEmptyAuthRequest,
+
+    prepareRefreshRequest,
+
+    refreshSessionLimiter,
+
+    refreshSession
+);
+
 
 export default router;
