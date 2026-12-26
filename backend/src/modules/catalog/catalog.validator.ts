@@ -1,15 +1,6 @@
 import { z } from "zod";
 
-const positiveIntegerQuery = (maximum: number) =>
-    z.string()
-        .regex(/^[1-9][0-9]*$/)
-        .transform(Number)
-        .pipe(
-            z.number()
-                .int()
-                .min(1)
-                .max(maximum)
-        );
+import { paginationShape } from "../../utils/pagination.js";
 
 export const collegeSearchSchema = z.strictObject({
     q: z.string()
@@ -18,11 +9,7 @@ export const collegeSearchSchema = z.strictObject({
         .max(100)
         .optional(),
 
-    page: positiveIntegerQuery(1000)
-        .default(1),
-
-    limit: positiveIntegerQuery(50)
-        .default(20),
+    ...paginationShape,
 });
 
 export type CollegeSearchInput = z.infer<
