@@ -14,6 +14,7 @@ import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import userRoutes from "./modules/users/user.routes.js";
 import catalogRoutes from "./modules/catalog/catalog.routes.js";
+import listingRoutes from "./modules/listings/listing.routes.js";
 
 
 const app = express();
@@ -50,6 +51,7 @@ app.use("/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1", catalogRoutes);
+app.use("/api/v1/listings", listingRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
