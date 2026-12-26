@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { Prisma } from "../../src/generated/prisma/client.js";
+import { Prisma } from "../../../src/generated/prisma/client.js";
 
 import {
     toListingSummaryDto,
     toListingDetailDto,
-} from "../../src/modules/listings/listing.mapper.js";
+} from "../../../src/modules/listings/listing.mapper.js";
 
 import type {
     ListingDetailRow,
-} from "../../src/modules/listings/listing.projections.js";
+} from "../../../src/modules/listings/listing.projections.js";
 
 const listing: ListingDetailRow = {
     id: "listing-1",

@@ -9,7 +9,7 @@ import {
     listingParamsSchema,
     myListingsQuerySchema,
     updateListingStatusSchema,
-} from "../../src/modules/listings/listing.validators.js";
+} from "../../../src/modules/listings/listing.validators.js";
 
 const validListing = {
     title: "Scientific Calculator",
