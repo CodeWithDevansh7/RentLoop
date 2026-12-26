@@ -77,6 +77,37 @@ const envSchema = z.object({
         });
     }
 
+    const cloudinaryCredentials = [
+        data.CLOUDINARY_CLOUD_NAME,
+        data.CLOUDINARY_API_KEY,
+        data.CLOUDINARY_API_SECRET,
+    ];
+
+    const configuredCloudinaryCredentials =
+        cloudinaryCredentials.filter(Boolean).length;
+
+    if (
+        configuredCloudinaryCredentials > 0 &&
+        configuredCloudinaryCredentials !== 3
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["CLOUDINARY_CLOUD_NAME"],
+            message: "Cloudinary credentials must be configured together",
+        });
+    }
+
+    if (
+        data.NODE_ENV === "production" &&
+        configuredCloudinaryCredentials !== 3
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["CLOUDINARY_CLOUD_NAME"],
+            message: "Production requires Cloudinary credentials",
+        });
+    }
+
     if (data.NODE_ENV === "production") {
         if (!data.APP_ORIGIN.startsWith("https://")) {
             ctx.addIssue({

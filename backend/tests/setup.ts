@@ -17,3 +17,8 @@ process.env.ACCESS_TOKEN_SECRET = randomBytes(32).toString("hex");
 process.env.CSRF_SECRET = randomBytes(32).toString("hex");
 process.env.OAUTH_FLOW_SECRET = randomBytes(32).toString("hex");
 process.env.VERIFICATION_SECRET = randomBytes(32).toString("hex");
+
+// Automated tests must not access the real Cloudinary account.
+process.env.CLOUDINARY_CLOUD_NAME = "";
+process.env.CLOUDINARY_API_KEY = "";
+process.env.CLOUDINARY_API_SECRET = "";
