@@ -10,23 +10,23 @@ import {
     vi,
 } from "vitest";
 
-import app from "../../src/app.js";
-import { env } from "../../src/config/env.js";
-import  prisma  from "../../src/db/prisma.js";
+import app from "../../../src/app.js";
+import { env } from "../../../src/config/env.js";
+import  prisma  from "../../../src/db/prisma.js";
 
 import {
     createLoginSession,
-} from "../../src/modules/auth/auth.service.js";
+} from "../../../src/modules/auth/auth.service.js";
 
 import {
     accessTokenService,
     authCookieService,
-} from "../../src/modules/auth/auth.dependencies.js";
+} from "../../../src/modules/auth/auth.dependencies.js";
 
 import {
     generateRefreshToken,
     hashRefreshToken,
-} from "../../src/modules/auth/utils/refresh-token.js";
+} from "../../../src/modules/auth/utils/refresh-token.js";
 
 const route = "/api/v1/auth/refresh";
 

@@ -10,11 +10,11 @@ import {
 } from "vitest";
 
 vi.mock(
-    "../../src/modules/auth/auth.dependencies.js",
+    "../../../src/modules/auth/auth.dependencies.js",
     async importOriginal => {
         const actual = await importOriginal<
             typeof import(
-                "../../src/modules/auth/auth.dependencies.js"
+                "../../../src/modules/auth/auth.dependencies.js"
             )
         >();
 
@@ -25,13 +25,13 @@ vi.mock(
     }
 );
 
-import app from "../../src/app.js";
-import { env } from "../../src/config/env.js";
+import app from "../../../src/app.js";
+import { env } from "../../../src/config/env.js";
 
 import {
     getGoogleConfiguration,
     oauthFlowService,
-} from "../../src/modules/auth/auth.dependencies.js";
+} from "../../../src/modules/auth/auth.dependencies.js";
 
 const googleConfig = new oidc.Configuration(
     {

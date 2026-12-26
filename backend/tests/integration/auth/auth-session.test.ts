@@ -8,20 +8,20 @@ import {
     vi,
 } from "vitest";
 
-import  prisma  from "../../src/db/prisma.js";
+import  prisma  from "../../../src/db/prisma.js";
 
 import {
     createLoginSession,
-} from "../../src/modules/auth/auth.service.js";
+} from "../../../src/modules/auth/auth.service.js";
 
 import {
     hashRefreshToken,
-} from "../../src/modules/auth/utils/refresh-token.js";
+} from "../../../src/modules/auth/utils/refresh-token.js";
 
 import {
     accessTokenService,
     csrfTokenService,
-} from "../../src/modules/auth/auth.dependencies.js";
+} from "../../../src/modules/auth/auth.dependencies.js";
 
 const testSubjects: string[] = [];
 

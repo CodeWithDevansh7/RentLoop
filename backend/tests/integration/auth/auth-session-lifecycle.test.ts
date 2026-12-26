@@ -8,26 +8,26 @@ import {
     it,
 } from "vitest";
 
-import app from "../../src/app.js";
-import { env } from "../../src/config/env.js";
-import  prisma  from "../../src/db/prisma.js";
+import app from "../../../src/app.js";
+import { env } from "../../../src/config/env.js";
+import  prisma  from "../../../src/db/prisma.js";
 
 import {
     createLoginSession,
-} from "../../src/modules/auth/auth.service.js";
+} from "../../../src/modules/auth/auth.service.js";
 
 import {
     authenticateAccessToken,
-} from "../../src/modules/auth/session.service.js";
+} from "../../../src/modules/auth/session.service.js";
 
 import {
     authCookieService,
     accessTokenService,
-} from "../../src/modules/auth/auth.dependencies.js";
+} from "../../../src/modules/auth/auth.dependencies.js";
 
 import {
     hashRefreshToken,
-} from "../../src/modules/auth/utils/refresh-token.js";
+} from "../../../src/modules/auth/utils/refresh-token.js";
 
 const subjects: string[] = [];
 

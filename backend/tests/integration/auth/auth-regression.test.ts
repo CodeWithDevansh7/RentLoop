@@ -10,27 +10,27 @@ import {
 
 import request from "supertest";
 
-import app from "../../src/app.js";
-import prisma from "../../src/db/prisma.js";
+import app from "../../../src/app.js";
+import prisma from "../../../src/db/prisma.js";
 
-import { env } from "../../src/config/env.js";
+import { env } from "../../../src/config/env.js";
 
 import {
     createLoginSession,
-} from "../../src/modules/auth/auth.service.js";
+} from "../../../src/modules/auth/auth.service.js";
 
 import {
     prepareRefresh,
     rotateRefreshToken,
-} from "../../src/modules/auth/refresh.service.js";
+} from "../../../src/modules/auth/refresh.service.js";
 
 import {
     findRefreshTokenByHash,
-} from "../../src/modules/auth/auth.repository.js";
+} from "../../../src/modules/auth/auth.repository.js";
 
 import {
     hashRefreshToken,
-} from "../../src/modules/auth/utils/refresh-token.js";
+} from "../../../src/modules/auth/utils/refresh-token.js";
 
 type Login = Awaited<ReturnType<typeof createLoginSession>>;
 
