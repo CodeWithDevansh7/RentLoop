@@ -140,7 +140,12 @@ function toPaise(value: string): bigint {
 
 export const browseListingsQuerySchema = z
     .strictObject({
-        q: z.string().trim().min(1).max(100).optional(),
+        q: z.string()
+            .trim()
+            .min(1)
+            .max(100)
+            .refine(value => !value.includes("\0"))
+            .optional(),
 
         category: categorySlugSchema.optional(),
 
@@ -207,6 +212,8 @@ export const browseListingsQuerySchema = z
             message: "maxPrice must be greater than or equal to minPrice",
         },
     );
+
+
 
 // ====================
 // Owner's listing queries

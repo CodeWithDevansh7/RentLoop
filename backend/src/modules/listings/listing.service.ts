@@ -4,6 +4,16 @@ import prisma from "../../db/prisma.js";
 
 import { AppError } from "../../utils/app-error.js";
 
+import {
+    getPageResult,
+    type PaginationInput,
+} from "../../utils/pagination.js";
+
+import {
+    TRANSACTION_OPTIONS,
+    configureTransaction,
+} from "../../utils/transaction.js";
+
 import type {
     CreateListingInput,
     UpdateListingInput,
@@ -12,6 +22,7 @@ import type {
 
 import type {
     ListingDetailRow,
+    ListingSummaryRow,
 } from "./listing.projections.js";
 
 import type {
@@ -32,6 +43,11 @@ import {
     updateListingRecord,
     hasListingCommitment,
     findListingImageRecords,
+    findMarketplaceListings,
+    findMyListings,
+    getListingRatings,
+    type MarketplaceQuery,
+    type OwnerListingsQuery,
 } from "./listing.repository.js";
 
 import {
@@ -68,6 +84,7 @@ import {
 
 import {
     toListingDetailDto,
+    toListingSummaryDto,
 } from "./listing.mapper.js";
 
 // ====================
@@ -897,4 +914,159 @@ export async function replaceListingImages(
     );
 
     return result.listing;
+}
+
+function runListingRead<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+    return prisma.$transaction(
+        async tx => {
+            await configureTransaction(tx);
+
+            return operation(tx);
+        },
+        {
+            ...TRANSACTION_OPTIONS,
+            isolationLevel: "RepeatableRead",
+        }
+    );
+}
+
+async function toListingPage(
+    db: Prisma.TransactionClient,
+    listings: ListingSummaryRow[],
+    query: PaginationInput,
+) {
+    const { data, meta } = getPageResult(
+        listings,
+        query
+    );
+
+    const ratings = await getListingRatings(
+        db,
+        data.map(listing => listing.id)
+    );
+
+    return {
+        data: data.map(listing =>
+            toListingSummaryDto(
+                listing,
+                ratings.get(listing.id) ?? {
+                    average: null,
+                    count: 0,
+                }
+            )
+        ),
+
+        meta,
+    };
+}
+
+export function browseListings(
+    query: MarketplaceQuery,
+    viewerCollegeId?: string | null,
+) {
+    return runListingRead(async tx => {
+        const { today } =
+            await readDatabaseClock(tx);
+
+        if (
+            query.startDate &&
+            query.startDate < today
+        ) {
+            throw new AppError(
+                400,
+                "VALIDATION_ERROR",
+                "Start date cannot be in the past"
+            );
+        }
+
+        let categoryId: number | undefined;
+
+        if (query.category) {
+            const category = await findListingCategory(
+                tx,
+                query.category
+            );
+
+            if (!category) {
+                throw new AppError(
+                    400,
+                    "VALIDATION_ERROR",
+                    "Invalid category"
+                );
+            }
+
+            categoryId = category.id;
+        }
+
+        const listings = await findMarketplaceListings(
+            tx,
+            query,
+            today,
+            viewerCollegeId,
+            categoryId
+        );
+
+        return toListingPage(
+            tx,
+            listings,
+            query
+        );
+    });
+}
+
+export function getPublicListing(
+    listingId: string,
+    viewerId?: string,
+) {
+    return runListingRead(async tx => {
+        const listing = await findListingDetail(
+            tx,
+            listingId
+        );
+
+        if (
+            !listing ||
+            (
+                listing.status !== "PUBLISHED" &&
+                listing.owner.id !== viewerId
+            )
+        ) {
+            throw new AppError(
+                404,
+                "NOT_FOUND",
+                "Listing not found"
+            );
+        }
+
+        const rating = await getListingRating(
+            tx,
+            listingId
+        );
+
+        return toListingDetailDto(
+            listing,
+            rating
+        );
+    });
+}
+
+export function getMyListings(
+    userId: string,
+    query: OwnerListingsQuery,
+) {
+    return runListingRead(async tx => {
+        const listings = await findMyListings(
+            tx,
+            userId,
+            query
+        );
+
+        return toListingPage(
+            tx,
+            listings,
+            query
+        );
+    });
 }

@@ -5,6 +5,7 @@ import {
     requireOnboarding,
     requireSessionCsrf,
     getAuthContext,
+    optionalAuthentication,
 } from "../auth/middleware/authenticate.middleware.js";
 
 import {
@@ -21,6 +22,7 @@ import {
 
 import {
     requireNoQuery,
+    requireNoBody,
     parseJsonBody,
 } from "../../middleware/request-validation.js";
 
@@ -29,6 +31,8 @@ import {
     createListingController,
     updateListingController,
     replaceListingImagesController,
+    browseListingsController,
+    getListingController,
 } from "./listing.controller.js";
 
 const router = Router();
@@ -41,6 +45,28 @@ const listingUploadLimiter = createRateLimiter({
         getAuthContext(res).userId,
 });
 
+// Browse marketplace
+router.get(
+    "/",
+
+    optionalAuthentication,
+    requireNoBody,
+
+    browseListingsController
+);
+
+// Listing detail
+router.get(
+    "/:listingId",
+
+    optionalAuthentication,
+    requireNoQuery,
+    requireNoBody,
+
+    getListingController
+);
+
+// Create listing
 router.post(
     "/",
 
@@ -57,6 +83,7 @@ router.post(
     createListingController
 );
 
+// Update listing
 router.patch(
     "/:listingId",
 
@@ -74,6 +101,7 @@ router.patch(
     updateListingController
 );
 
+// Replace listing images
 router.put(
     "/:listingId/images",
 

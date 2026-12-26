@@ -93,3 +93,39 @@ export const requireOnboarding: RequestHandler = (
 
     next();
 };
+
+export const optionalAuthentication: RequestHandler =
+    async (req, res, next) => {
+        try {
+            const token = readAuthCookie(
+                req,
+                authCookieService.names.access
+            );
+
+            if (token) {
+                res.locals.auth =
+                    await authenticateAccessToken(token);
+            }
+        } catch (error) {
+            if (
+                !(error instanceof AppError) ||
+                (
+                    error.statusCode !== 401 &&
+                    !(
+                        error.statusCode === 400 &&
+                        error.code === "INVALID_REQUEST"
+                    )
+                )
+            ) {
+                throw error;
+            }
+        }
+
+        next();
+    };
+
+export function getOptionalAuthContext(
+    res: Response
+): AuthContext | undefined {
+    return res.locals.auth as AuthContext | undefined;
+}

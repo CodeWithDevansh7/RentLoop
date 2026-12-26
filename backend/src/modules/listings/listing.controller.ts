@@ -5,6 +5,7 @@ import type {
 
 import {
     getAuthContext,
+    getOptionalAuthContext,
 } from "../auth/middleware/authenticate.middleware.js";
 
 import {
@@ -19,6 +20,8 @@ import {
     createListingSchema,
     updateListingSchema,
     listingParamsSchema,
+    browseListingsQuerySchema,
+    myListingsQuerySchema,
 } from "./listing.validators.js";
 
 import {
@@ -30,6 +33,9 @@ import {
     updateListing,
     replaceListingImages,
     assertListingEditable,
+    browseListings,
+    getPublicListing,
+    getMyListings,
 } from "./listing.service.js";
 
 // ====================
@@ -159,3 +165,72 @@ export const replaceListingImagesController =
             });
         },
     );
+
+export async function browseListingsController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const query = validateInput(
+        browseListingsQuerySchema,
+        req.query,
+        "query"
+    );
+
+    const auth = getOptionalAuthContext(res);
+
+    const result = await browseListings(
+        query,
+        auth?.collegeId
+    );
+
+    res.status(200).json({
+        success: true,
+        ...result,
+    });
+}
+
+export async function getListingController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { listingId } = validateInput(
+        listingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const auth = getOptionalAuthContext(res);
+
+    const listing = await getPublicListing(
+        listingId,
+        auth?.userId
+    );
+
+    res.status(200).json({
+        success: true,
+        data: listing,
+    });
+}
+
+export async function getMyListingsController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const query = validateInput(
+        myListingsQuerySchema,
+        req.query,
+        "query"
+    );
+
+    const result = await getMyListings(
+        userId,
+        query
+    );
+
+    res.status(200).json({
+        success: true,
+        ...result,
+    });
+}

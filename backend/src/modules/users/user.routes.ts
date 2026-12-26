@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
     requireAuthentication,
+    requireOnboarding,
     requireSessionCsrf,
 } from "../auth/middleware/authenticate.middleware.js";
 
@@ -24,6 +25,10 @@ import {
     updateMe,
 } from "./user.controller.js";
 
+import {
+    getMyListingsController,
+} from "../listings/listing.controller.js";
+
 const router = Router();
 
 router.get(
@@ -34,6 +39,16 @@ router.get(
     requireNoBody,
 
     getMe
+);
+
+router.get(
+    "/me/listings",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireNoBody,
+
+    getMyListingsController
 );
 
 router.patch(
