@@ -140,3 +140,58 @@ export async function reconcileListingBookings(
 
     return result;
 }
+
+
+// Caller must hold the listing lock and reconcile expired bookings first.
+export async function rejectListingPendingBookings(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    reason: "LISTING_PAUSED" | "LISTING_ARCHIVED",
+    now: Date,
+): Promise<number> {
+    const rows = await tx.$queryRaw<{ count: number }[]>`
+        WITH rejected AS (
+            UPDATE bookings
+            SET
+                status = 'REJECTED',
+                closed_reason = ${reason},
+                closed_at = ${now}::timestamptz,
+                updated_at = ${now}::timestamptz,
+
+                borrower_contact_email = NULL,
+                borrower_contact_phone = NULL,
+                lender_contact_email = NULL,
+                lender_contact_phone = NULL
+
+            WHERE listing_id = ${listingId}::uuid
+                AND status = 'PENDING'
+
+            RETURNING id, borrower_id
+        ),
+
+        notified AS (
+            INSERT INTO notification_outbox (
+                booking_id,
+                recipient_id,
+                event_type,
+                available_at,
+                created_at,
+                updated_at
+            )
+            SELECT
+                id,
+                borrower_id,
+                'BOOKING_REJECTED',
+                ${now}::timestamptz,
+                ${now}::timestamptz,
+                ${now}::timestamptz
+            FROM rejected
+            ON CONFLICT (booking_id, event_type, recipient_id)
+            DO NOTHING
+        )
+
+        SELECT COUNT(*)::int AS count FROM rejected
+    `;
+
+    return rows[0]!.count;
+}

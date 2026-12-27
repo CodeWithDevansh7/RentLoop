@@ -76,6 +76,7 @@ import type {
 
 import {
     reconcileListingBookings,
+    rejectListingPendingBookings,
 } from "../bookings/booking.reconciliation.js";
 
 import {
@@ -282,6 +283,7 @@ async function prepareLockedListing(
     tx: Prisma.TransactionClient,
     userId: string,
     listingId: string,
+    allowArchived = false,
 ): Promise<MutationOutcome<LockedListingContext>> {
     const locked = await lockListing(
         tx,
@@ -323,7 +325,7 @@ async function prepareLockedListing(
         clock,
     );
 
-    if (listing.status === "ARCHIVED") {
+    if (!allowArchived && listing.status === "ARCHIVED") {
         return failure(archivedListingError());
     }
 
@@ -1069,4 +1071,88 @@ export function getMyListings(
             query
         );
     });
+}
+
+
+export async function changeListingStatus(
+    userId: string,
+    listingId: string,
+    status: ListingDetailDto["status"],
+) {
+    const ownershipError = getOwnershipError(
+        await findListingOwnership(prisma, listingId),
+        userId
+    );
+
+    if (ownershipError) {
+        throw ownershipError;
+    }
+
+    const outcome = await runListingTransaction(async tx => {
+        const prepared = await prepareLockedListing(
+            tx,
+            userId,
+            listingId,
+            true
+        );
+
+        if (!prepared.ok) {
+            return prepared;
+        }
+
+        const { listing, clock } = prepared.value;
+
+        // Same-state request is a successful no-op.
+        if (listing.status === status) {
+            return success({
+                listing: await toDetailWithRating(tx, listing),
+                rejectedPendingCount: 0,
+            });
+        }
+
+        if (listing.status === "ARCHIVED") {
+            return failure(archivedListingError());
+        }
+
+        if (
+            status === "ARCHIVED" &&
+            await hasListingCommitment(tx, listingId)
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "COMMITMENT_EXISTS",
+                    "Cannot archive a listing with existing rental commitments"
+                )
+            );
+        }
+
+        const rejectedPendingCount =
+            status === "PUBLISHED"
+                ? 0
+                : await rejectListingPendingBookings(
+                    tx,
+                    listingId,
+                    status === "PAUSED"
+                        ? "LISTING_PAUSED"
+                        : "LISTING_ARCHIVED",
+                    clock.now
+                );
+
+        const updated = await updateListingRecord(
+            tx,
+            listingId,
+            {
+                status,
+                updatedAt: clock.now,
+            }
+        );
+
+        return success({
+            listing: await toDetailWithRating(tx, updated),
+            rejectedPendingCount,
+        });
+    });
+
+    return unwrap(outcome);
 }

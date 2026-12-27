@@ -33,6 +33,7 @@ import {
     replaceListingImagesController,
     browseListingsController,
     getListingController,
+    changeListingStatusController,
 } from "./listing.controller.js";
 
 const router = Router();
@@ -117,6 +118,22 @@ router.put(
     requireEditableListing,
 
     replaceListingImagesController
+);
+
+router.patch(
+    "/:listingId/status",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    changeListingStatusController
 );
 
 export default router;

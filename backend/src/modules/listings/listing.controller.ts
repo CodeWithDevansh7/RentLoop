@@ -22,6 +22,7 @@ import {
     listingParamsSchema,
     browseListingsQuerySchema,
     myListingsQuerySchema,
+    updateListingStatusSchema
 } from "./listing.validators.js";
 
 import {
@@ -36,6 +37,7 @@ import {
     browseListings,
     getPublicListing,
     getMyListings,
+    changeListingStatus
 } from "./listing.service.js";
 
 // ====================
@@ -232,5 +234,36 @@ export async function getMyListingsController(
     res.status(200).json({
         success: true,
         ...result,
+    });
+}
+
+
+export async function changeListingStatusController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { listingId } = validateInput(
+        listingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const { status } = validateInput(
+        updateListingStatusSchema,
+        req.body,
+        "body"
+    );
+
+    const result = await changeListingStatus(
+        userId,
+        listingId,
+        status
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
     });
 }
