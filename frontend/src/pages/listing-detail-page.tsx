@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, MapPin, Star } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
 import { useAuth } from "@/features/auth/use-auth";
+import { BookingRequestForm } from "@/features/bookings/components/booking-request-form";
 import { AvailabilityCalendar } from "@/features/listings/components/availability-calendar";
 import { getListingDetail } from "@/features/listings/listings-api";
 import type { ListingDetail } from "@/features/listings/listing.types";
@@ -31,6 +32,16 @@ export default function ListingDetailPage() {
     const [notFound, setNotFound] = useState(false);
     const [error, setError] = useState("");
     const [reloadToken, setReloadToken] = useState(0);
+    const [calendarRefreshKey, setCalendarRefreshKey] = useState(0);
+    const [backendToday, setBackendToday] = useState<string | null>(null);
+
+    const handleTodayLoaded = useCallback((today: string) => {
+        setBackendToday(today);
+    }, []);
+
+    const handleRefreshAvailability = useCallback(() => {
+        setCalendarRefreshKey((key) => key + 1);
+    }, []);
 
     useEffect(() => {
         if (!listingId) {
@@ -304,7 +315,25 @@ export default function ListingDetailPage() {
                             </section>
                         </div>
 
-                        <AvailabilityCalendar listingId={listing.id} />
+                        {listing.status === "PUBLISHED" &&
+                            !(
+                                authState.status === "authenticated" &&
+                                authState.user.id === listing.owner.id
+                            ) && (
+                                <BookingRequestForm
+                                    listing={listing}
+                                    backendToday={backendToday}
+                                    availabilityRefreshKey={calendarRefreshKey}
+                                    onAvailabilityRefresh={handleRefreshAvailability}
+                                    onBookingCreated={handleRefreshAvailability}
+                                />
+                            )}
+
+                        <AvailabilityCalendar
+                            listingId={listing.id}
+                            refreshKey={calendarRefreshKey}
+                            onTodayLoaded={handleTodayLoaded}
+                        />
                     </div>
                 )}
             </main>
