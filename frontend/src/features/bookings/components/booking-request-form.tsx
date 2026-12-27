@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
@@ -47,6 +47,7 @@ export function BookingRequestForm({
     onAvailabilityRefresh,
     onBookingCreated,
 }: BookingRequestFormProps) {
+    const navigate = useNavigate();
     const { state: authState } = useAuth();
 
     const [startDate, setStartDate] = useState("");
@@ -60,9 +61,6 @@ export function BookingRequestForm({
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState("");
     const [ambiguousError, setAmbiguousError] = useState(false);
-    const [createdBooking, setCreatedBooking] = useState<BookingDetail | null>(
-        null
-    );
 
     const effectiveToday = backendToday ?? getIstToday();
     const maxRentalDays = getEffectiveMaxRentalDays(listing.maxRentalDays);
@@ -268,11 +266,10 @@ export function BookingRequestForm({
 
         try {
             const result = await createBooking(payload);
-            setCreatedBooking(result.data);
-            setStartDate("");
-            setEndDate("");
-            setContactMethods([]);
             onBookingCreated(result.data);
+            navigate(`/bookings/${result.data.id}`, {
+                state: { created: true },
+            });
         } catch (error) {
             setAmbiguousError(isAmbiguousBookingError(error));
             setSubmitError(
@@ -296,67 +293,6 @@ export function BookingRequestForm({
 
     const inputClass =
         "h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50";
-
-    if (createdBooking) {
-        return (
-            <section
-                role="status"
-                className="space-y-4 rounded-lg border border-green-300 bg-green-50 p-4 text-green-950 sm:p-6"
-            >
-                <div className="space-y-1">
-                    <h2 className="text-lg font-semibold">
-                        Booking request submitted
-                    </h2>
-                    <p className="text-sm">
-                        Status: <strong>{createdBooking.status}</strong>. Your request is pending lender approval.
-                        Dates are <strong>not reserved</strong> until the lender approves this booking.
-                    </p>
-                </div>
-
-                <dl className="grid gap-2 rounded-md border border-green-200 bg-background/80 p-3 text-sm sm:grid-cols-2">
-                    <div>
-                        <dt className="text-xs text-muted-foreground">Booking ID</dt>
-                        <dd className="font-mono text-xs">{createdBooking.id}</dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-muted-foreground">Dates (IST)</dt>
-                        <dd>
-                            {createdBooking.startDate} to {createdBooking.endDate} (
-                            {createdBooking.durationDays}{" "}
-                            {createdBooking.durationDays === 1 ? "day" : "days"})
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-muted-foreground">
-                            Quoted daily price
-                        </dt>
-                        <dd>{formatInr(createdBooking.dailyPrice)}</dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-muted-foreground">
-                            Authoritative total
-                        </dt>
-                        <dd className="font-semibold">
-                            {formatInr(createdBooking.totalPrice)}
-                        </dd>
-                    </div>
-                </dl>
-
-                <p className="text-xs text-muted-foreground">
-                    Booking detail pages will be available in Phase 8.7.2.
-                </p>
-
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCreatedBooking(null)}
-                >
-                    Request different dates
-                </Button>
-            </section>
-        );
-    }
 
     return (
         <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
@@ -540,7 +476,14 @@ export function BookingRequestForm({
                         <p>{submitError}</p>
                         {ambiguousError && (
                             <p className="text-xs">
-                                Do not blindly resubmit. Check your outgoing bookings before explicitly retrying.
+                                Do not blindly resubmit.{" "}
+                                <Link
+                                    to="/bookings?role=borrower"
+                                    className="font-medium underline underline-offset-4"
+                                >
+                                    Check your outgoing bookings
+                                </Link>{" "}
+                                before explicitly retrying.
                             </p>
                         )}
                     </div>

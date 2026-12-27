@@ -25,6 +25,8 @@ import ListingDetailPage from "./pages/listing-detail-page";
 import CreateListingPage from "./pages/create-listing-page";
 import EditListingPage from "./pages/edit-listing-page";
 import MyListingsPage from "./pages/my-listings-page";
+import BookingsPage from "./pages/bookings-page";
+import BookingDetailPage from "./pages/booking-detail-page";
 
 export default function App() {
     return (
@@ -80,6 +82,14 @@ export default function App() {
                                 <Route
                                     path="/my-listings"
                                     element={<MyListingsPage />}
+                                />
+                                <Route
+                                    path="/bookings"
+                                    element={<BookingsPage />}
+                                />
+                                <Route
+                                    path="/bookings/:bookingId"
+                                    element={<BookingDetailPage />}
                                 />
                             </Route>
                         </Route>

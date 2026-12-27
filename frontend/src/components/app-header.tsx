@@ -8,8 +8,8 @@ export function AppHeader() {
 
     return (
         <header className="border-b bg-card">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-                <div className="flex items-center gap-6">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <Link
                         to="/marketplace"
                         className="text-lg font-semibold tracking-tight text-foreground"
@@ -17,7 +17,7 @@ export function AppHeader() {
                         RentLoop
                     </Link>
 
-                    <nav aria-label="Primary" className="flex items-center gap-4 text-sm">
+                    <nav aria-label="Primary" className="flex flex-wrap items-center gap-4 text-sm">
                         <Link
                             to="/marketplace"
                             className="text-muted-foreground hover:text-foreground"
@@ -29,6 +29,13 @@ export function AppHeader() {
                             <>
                                 {state.user.onboarded && (
                                     <>
+                                        <Link
+                                            to="/bookings"
+                                            className="text-muted-foreground hover:text-foreground"
+                                        >
+                                            Bookings
+                                        </Link>
+
                                         <Link
                                             to="/my-listings"
                                             className="text-muted-foreground hover:text-foreground"

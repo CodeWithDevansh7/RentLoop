@@ -58,6 +58,13 @@ export default function DashboardPage() {
                     </Link>
 
                     <Link
+                        to="/bookings"
+                        className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                        Bookings
+                    </Link>
+
+                    <Link
                         to="/my-listings"
                         className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
                     >

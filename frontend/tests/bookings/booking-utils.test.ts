@@ -1,15 +1,36 @@
 import { describe, it, expect } from "vitest";
 
 import {
+    BOOKING_STATUS_BADGE_CLASS,
+    areBookingFiltersCompatible,
     buildCreateBookingPayload,
+    canDisplaySharedContact,
     estimateBookingTotal,
     formatBookingApiError,
+    formatBookingClosedReason,
+    formatBookingDirection,
+    formatBookingRole,
+    formatBookingStatus,
+    formatIstCalendarDate,
+    formatIstTimestamp,
     getEffectiveMaxRentalDays,
+    getSafeEmailHref,
+    getSafePhoneHref,
     getUnavailableDates,
     isAmbiguousBookingError,
+    isTerminalBookingStatus,
+    parseBookingLimit,
+    parseBookingPage,
+    parseBookingRoleFilter,
+    parseBookingStatusFilter,
+    parseBookingsQueryFromSearchParams,
     validateBookingDateRange,
     validateContactMethods,
 } from "../../src/features/bookings/booking-utils";
+import {
+    BOOKING_CLOSED_REASONS,
+    BOOKING_STATUSES,
+} from "../../src/features/bookings/booking.types";
 import { ApiError } from "../../src/features/auth/auth-client";
 
 const LISTING_ID = "550e8400-e29b-41d4-a716-446655440000";
@@ -157,5 +178,155 @@ describe("Booking availability and error helpers", () => {
         expect(
             formatBookingApiError(new TypeError("timeout"), "fallback")
         ).toContain("outgoing bookings");
+    });
+});
+
+describe("Booking filters and URL parameter parsing", () => {
+    it("parses valid role and status filters and defaults invalid values", () => {
+        expect(parseBookingRoleFilter("lender")).toBe("lender");
+        expect(parseBookingRoleFilter("borrower")).toBe("borrower");
+        expect(parseBookingRoleFilter("all")).toBe("all");
+        expect(parseBookingRoleFilter("admin")).toBe("all");
+        expect(parseBookingRoleFilter(null)).toBe("all");
+
+        expect(parseBookingStatusFilter("PENDING")).toBe("PENDING");
+        expect(parseBookingStatusFilter("EXPIRED")).toBe("EXPIRED");
+        expect(parseBookingStatusFilter("UNKNOWN")).toBeUndefined();
+        expect(parseBookingStatusFilter(null)).toBeUndefined();
+    });
+
+    it("bounds page (1-1000) and limit (1-50, default 20)", () => {
+        expect(parseBookingPage("1")).toBe(1);
+        expect(parseBookingPage("1000")).toBe(1000);
+        expect(parseBookingPage("0")).toBe(1);
+        expect(parseBookingPage("1001")).toBe(1);
+        expect(parseBookingPage("abc")).toBe(1);
+        expect(parseBookingPage(null)).toBe(1);
+
+        expect(parseBookingLimit("1")).toBe(1);
+        expect(parseBookingLimit("50")).toBe(50);
+        expect(parseBookingLimit("0")).toBe(20);
+        expect(parseBookingLimit("51")).toBe(20);
+        expect(parseBookingLimit("xyz")).toBe(20);
+        expect(parseBookingLimit(null)).toBe(20);
+    });
+
+    it("enforces overdue and history compatibility rules", () => {
+        expect(isTerminalBookingStatus("COMPLETED")).toBe(true);
+        expect(isTerminalBookingStatus("REJECTED")).toBe(true);
+        expect(isTerminalBookingStatus("CANCELLED")).toBe(true);
+        expect(isTerminalBookingStatus("EXPIRED")).toBe(true);
+        expect(isTerminalBookingStatus("PENDING")).toBe(false);
+        expect(isTerminalBookingStatus("CONFIRMED")).toBe(false);
+        expect(isTerminalBookingStatus("ACTIVE")).toBe(false);
+
+        expect(areBookingFiltersCompatible({ overdue: true, status: "ACTIVE" })).toBe(true);
+        expect(areBookingFiltersCompatible({ overdue: true })).toBe(true);
+        expect(areBookingFiltersCompatible({ overdue: true, status: "PENDING" })).toBe(false);
+        expect(areBookingFiltersCompatible({ history: true, status: "COMPLETED" })).toBe(true);
+        expect(areBookingFiltersCompatible({ history: true, status: "ACTIVE" })).toBe(false);
+        expect(areBookingFiltersCompatible({ overdue: true, history: true })).toBe(false);
+    });
+
+    it("sanitizes contradictory URLSearchParams", () => {
+        expect(
+            parseBookingsQueryFromSearchParams(
+                new URLSearchParams("role=lender&overdue=true&history=true&page=3&limit=10")
+            )
+        ).toEqual({
+            role: "lender",
+            status: undefined,
+            overdue: true,
+            history: false,
+            page: 3,
+            limit: 10,
+        });
+
+        expect(
+            parseBookingsQueryFromSearchParams(
+                new URLSearchParams("status=PENDING&overdue=true")
+            )
+        ).toEqual({
+            role: "all",
+            status: "PENDING",
+            overdue: false,
+            history: false,
+            page: 1,
+            limit: 20,
+        });
+
+        expect(
+            parseBookingsQueryFromSearchParams(
+                new URLSearchParams("status=ACTIVE&history=true")
+            )
+        ).toEqual({
+            role: "all",
+            status: "ACTIVE",
+            overdue: false,
+            history: false,
+            page: 1,
+            limit: 20,
+        });
+    });
+});
+
+describe("Booking presentation, IST formatting, and contact visibility", () => {
+    it("formats all booking statuses, roles, directions, and closed reasons", () => {
+        for (const status of BOOKING_STATUSES) {
+            expect(formatBookingStatus(status).length).toBeGreaterThan(0);
+            expect(BOOKING_STATUS_BADGE_CLASS[status].length).toBeGreaterThan(0);
+        }
+
+        for (const reason of BOOKING_CLOSED_REASONS) {
+            expect(formatBookingClosedReason(reason).length).toBeGreaterThan(0);
+        }
+
+        expect(formatBookingRole("LENDER")).toBe("Lender");
+        expect(formatBookingRole("BORROWER")).toBe("Borrower");
+        expect(formatBookingDirection("LENDER")).toBe("Incoming");
+        expect(formatBookingDirection("BORROWER")).toBe("Outgoing");
+    });
+
+    it("formats IST calendar dates and UTC timestamps in Asia/Kolkata", () => {
+        expect(formatIstCalendarDate("2026-12-27")).toContain("2026");
+        expect(formatIstCalendarDate("2026-12-27")).toContain("27");
+
+        // 2026-12-27T18:30:00Z is 2026-12-28 00:00 IST.
+        const formatted = formatIstTimestamp("2026-12-27T18:30:00Z");
+        expect(formatted).toContain("28");
+        expect(formatted).toContain("IST");
+    });
+
+    it("displays shared contacts only for CONFIRMED and ACTIVE with non-null values", () => {
+        const contact = { email: "a@example.com", phone: "+919876543210" };
+
+        expect(canDisplaySharedContact("CONFIRMED", contact)).toBe(true);
+        expect(canDisplaySharedContact("ACTIVE", contact)).toBe(true);
+        expect(canDisplaySharedContact("CONFIRMED", null)).toBe(false);
+        expect(
+            canDisplaySharedContact("ACTIVE", { email: null, phone: null })
+        ).toBe(false);
+
+        for (const hidden of [
+            "PENDING",
+            "COMPLETED",
+            "REJECTED",
+            "CANCELLED",
+            "EXPIRED",
+        ] as const) {
+            expect(canDisplaySharedContact(hidden, contact)).toBe(false);
+        }
+    });
+
+    it("builds safe mailto and tel hrefs only for valid contact values", () => {
+        expect(getSafeEmailHref("student@college.edu")).toBe(
+            "mailto:student%40college.edu"
+        );
+        expect(getSafeEmailHref("not-an-email")).toBeNull();
+        expect(getSafeEmailHref("javascript:alert(1)")).toBeNull();
+
+        expect(getSafePhoneHref("+919876543210")).toBe("tel:+919876543210");
+        expect(getSafePhoneHref("9876543210")).toBeNull();
+        expect(getSafePhoneHref("tel:invalid")).toBeNull();
     });
 });

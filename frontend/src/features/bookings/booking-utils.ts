@@ -5,11 +5,277 @@ import {
     isValidIsoDate,
 } from "../listings/listing-utils";
 import type {
+    BookingClosedReason,
+    BookingRole,
+    BookingRoleFilter,
+    BookingStatus,
     ContactMethod,
     CreateBookingInput,
+    SharedContact,
+} from "./booking.types";
+import {
+    BOOKING_ROLE_FILTERS,
+    BOOKING_STATUSES,
+    TERMINAL_BOOKING_STATUSES,
 } from "./booking.types";
 
 export const GLOBAL_MAX_RENTAL_DAYS = 30;
+export const BOOKINGS_DEFAULT_LIMIT = 20;
+export const BOOKINGS_MAX_LIMIT = 50;
+export const BOOKINGS_MAX_PAGE = 1000;
+
+const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
+    PENDING: "Pending",
+    CONFIRMED: "Confirmed",
+    ACTIVE: "Active",
+    COMPLETED: "Completed",
+    REJECTED: "Rejected",
+    CANCELLED: "Cancelled",
+    EXPIRED: "Expired",
+};
+
+const BOOKING_CLOSED_REASON_LABELS: Record<BookingClosedReason, string> = {
+    MANUAL_REJECTION: "Manually rejected by lender",
+    BOOKING_CONFLICT: "Dates booked by another renter",
+    LENDER_BLOCKED: "Dates blocked by lender",
+    LISTING_PAUSED: "Listing was paused",
+    LISTING_ARCHIVED: "Listing was archived",
+    PENDING_EXPIRED: "Approval deadline passed",
+    NO_SHOW: "Pickup deadline passed (no-show)",
+    CANCELLED: "Cancelled before handover",
+};
+
+export const BOOKING_STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
+    PENDING: "border-amber-300 bg-amber-50 text-amber-900",
+    CONFIRMED: "border-blue-300 bg-blue-50 text-blue-900",
+    ACTIVE: "border-green-300 bg-green-50 text-green-900",
+    COMPLETED: "border-slate-300 bg-slate-100 text-slate-800",
+    REJECTED: "border-red-300 bg-red-50 text-red-900",
+    CANCELLED: "border-gray-300 bg-gray-100 text-gray-700",
+    EXPIRED: "border-orange-300 bg-orange-50 text-orange-900",
+};
+
+export function formatBookingStatus(status: BookingStatus): string {
+    return BOOKING_STATUS_LABELS[status];
+}
+
+export function formatBookingClosedReason(
+    reason: BookingClosedReason
+): string {
+    return BOOKING_CLOSED_REASON_LABELS[reason];
+}
+
+export function formatBookingRole(role: BookingRole): string {
+    return role === "LENDER" ? "Lender" : "Borrower";
+}
+
+export function formatBookingDirection(role: BookingRole): string {
+    return role === "LENDER" ? "Incoming" : "Outgoing";
+}
+
+export function isTerminalBookingStatus(status: BookingStatus): boolean {
+    return (TERMINAL_BOOKING_STATUSES as readonly BookingStatus[]).includes(
+        status
+    );
+}
+
+/**
+ * Formats a UTC ISO instant string into a readable Asia/Kolkata (IST) timestamp.
+ */
+export function formatIstTimestamp(isoInstant: string): string {
+    const date = new Date(isoInstant);
+    if (Number.isNaN(date.getTime())) {
+        return isoInstant;
+    }
+
+    const formatted = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+    }).format(date);
+
+    return `${formatted} IST`;
+}
+
+/**
+ * Formats a YYYY-MM-DD calendar date without browser-timezone conversion.
+ */
+export function formatIstCalendarDate(dateStr: string): string {
+    if (!isValidIsoDate(dateStr)) {
+        return dateStr;
+    }
+
+    const date = new Date(`${dateStr}T00:00:00.000Z`);
+    return new Intl.DateTimeFormat("en-IN", {
+        timeZone: "UTC",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+    }).format(date);
+}
+
+export function parseBookingRoleFilter(
+    value: string | null
+): BookingRoleFilter {
+    if (
+        value &&
+        (BOOKING_ROLE_FILTERS as readonly string[]).includes(value)
+    ) {
+        return value as BookingRoleFilter;
+    }
+
+    return "all";
+}
+
+export function parseBookingStatusFilter(
+    value: string | null
+): BookingStatus | undefined {
+    if (value && (BOOKING_STATUSES as readonly string[]).includes(value)) {
+        return value as BookingStatus;
+    }
+
+    return undefined;
+}
+
+export function parseBookingPage(value: string | null): number {
+    if (!value || !/^\d+$/.test(value)) {
+        return 1;
+    }
+
+    const parsed = Number(value);
+    return parsed >= 1 && parsed <= BOOKINGS_MAX_PAGE ? parsed : 1;
+}
+
+export function parseBookingLimit(value: string | null): number {
+    if (!value || !/^\d+$/.test(value)) {
+        return BOOKINGS_DEFAULT_LIMIT;
+    }
+
+    const parsed = Number(value);
+    return parsed >= 1 && parsed <= BOOKINGS_MAX_LIMIT
+        ? parsed
+        : BOOKINGS_DEFAULT_LIMIT;
+}
+
+export function areBookingFiltersCompatible(filters: {
+    status?: BookingStatus;
+    overdue?: boolean;
+    history?: boolean;
+}): boolean {
+    if (filters.overdue && filters.history) {
+        return false;
+    }
+
+    if (
+        filters.overdue &&
+        filters.status !== undefined &&
+        filters.status !== "ACTIVE"
+    ) {
+        return false;
+    }
+
+    if (
+        filters.history &&
+        filters.status !== undefined &&
+        !isTerminalBookingStatus(filters.status)
+    ) {
+        return false;
+    }
+
+    return true;
+}
+
+export interface ParsedBookingsQuery {
+    role: BookingRoleFilter;
+    status?: BookingStatus;
+    overdue: boolean;
+    history: boolean;
+    page: number;
+    limit: number;
+}
+
+/**
+ * Parses URLSearchParams into a valid, bounded, non-contradictory booking query.
+ */
+export function parseBookingsQueryFromSearchParams(
+    searchParams: URLSearchParams
+): ParsedBookingsQuery {
+    const role = parseBookingRoleFilter(searchParams.get("role"));
+    const status = parseBookingStatusFilter(searchParams.get("status"));
+    const rawOverdue = searchParams.get("overdue") === "true";
+    const rawHistory = searchParams.get("history") === "true";
+    const page = parseBookingPage(searchParams.get("page"));
+    const limit = parseBookingLimit(searchParams.get("limit"));
+
+    let overdue = rawOverdue;
+    let history = rawHistory;
+
+    if (overdue && history) {
+        history = false;
+    }
+
+    if (overdue && status !== undefined && status !== "ACTIVE") {
+        overdue = false;
+    }
+
+    if (
+        history &&
+        status !== undefined &&
+        !isTerminalBookingStatus(status)
+    ) {
+        history = false;
+    }
+
+    return { role, status, overdue, history, page, limit };
+}
+
+export function canDisplaySharedContact(
+    status: BookingStatus,
+    contact: SharedContact | null
+): contact is SharedContact {
+    if (status !== "CONFIRMED" && status !== "ACTIVE") {
+        return false;
+    }
+
+    if (!contact) {
+        return false;
+    }
+
+    return Boolean(contact.email || contact.phone);
+}
+
+const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const E164_PHONE_PATTERN = /^\+[1-9][0-9]{6,14}$/;
+
+export function getSafeEmailHref(email: string | null): string | null {
+    if (!email) {
+        return null;
+    }
+
+    const trimmed = email.trim();
+    if (!SIMPLE_EMAIL_PATTERN.test(trimmed)) {
+        return null;
+    }
+
+    return `mailto:${encodeURIComponent(trimmed)}`;
+}
+
+export function getSafePhoneHref(phone: string | null): string | null {
+    if (!phone) {
+        return null;
+    }
+
+    const trimmed = phone.trim();
+    if (!E164_PHONE_PATTERN.test(trimmed)) {
+        return null;
+    }
+
+    return `tel:${trimmed}`;
+}
 
 const MONEY_PATTERN = /^\d{1,8}\.\d{2}$/;
 
@@ -190,6 +456,8 @@ export function formatBookingApiError(
             return error.message || "You cannot request a booking for this listing.";
         case "ONBOARDING_REQUIRED":
             return "Please complete onboarding before requesting a booking.";
+        case "NOT_FOUND":
+            return error.message || "Booking not found.";
         case "BOOKING_CONFLICT":
             return error.message || "Some requested dates are no longer available. Availability has been refreshed.";
         case "DUPLICATE_PENDING_REQUEST":
