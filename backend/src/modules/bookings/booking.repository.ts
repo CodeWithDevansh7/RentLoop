@@ -2,11 +2,26 @@ import type { Prisma } from "../../generated/prisma/client.js";
 
 import {
     bookingDetailSelect,
+    bookingSummarySelect
 } from "./booking.mapper.js";
 
 import type {
     SharedContact,
+    BookingsQuery,
+    BookingRoleFilter,
 } from "./booking.types.js";
+
+import {
+    getPaginationArgs,
+} from "../../utils/pagination.js";
+
+import {
+    parseDateOnly,
+} from "../../utils/calendar-date.js";
+
+import type {
+    ListingActionClock,
+} from "../listings/listing.transaction.js";
 
 // ====================
 // Listing read for booking
@@ -183,5 +198,150 @@ export async function insertBookingNotification(
             createdAt: input.now,
             updatedAt: input.now,
         },
+    });
+}
+
+// ====================
+// Participant filter
+// ====================
+
+function participantFilter(
+    userId: string,
+    role: BookingRoleFilter = "all",
+): Prisma.BookingWhereInput {
+    const borrower = {
+        borrowerId: userId,
+    };
+
+    const lender = {
+        listing: {
+            ownerId: userId,
+        },
+    };
+
+    if (role === "borrower") return borrower;
+    if (role === "lender") return lender;
+
+    return {
+        OR: [borrower, lender],
+    };
+}
+
+// ====================
+// Booking list
+// ====================
+
+export function findParticipantBookings(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    query: BookingsQuery,
+    clock: ListingActionClock,
+) {
+    const today = parseDateOnly(clock.today);
+
+    const filters: Prisma.BookingWhereInput[] = [
+        participantFilter(userId, query.role),
+    ];
+
+    const expired: Prisma.BookingWhereInput = {
+        OR: [
+            {
+                status: "EXPIRED",
+            },
+            {
+                status: "PENDING",
+                pendingExpiresAt: {
+                    lte: clock.now,
+                },
+            },
+            {
+                status: "CONFIRMED",
+                endDate: {
+                    lt: today,
+                },
+            },
+        ],
+    };
+
+    if (query.status === "EXPIRED") {
+        filters.push(expired);
+    } else if (query.status === "PENDING") {
+        filters.push({
+            status: "PENDING",
+            pendingExpiresAt: {
+                gt: clock.now,
+            },
+        });
+    } else if (query.status === "CONFIRMED") {
+        filters.push({
+            status: "CONFIRMED",
+            endDate: {
+                gte: today,
+            },
+        });
+    } else if (query.status) {
+        filters.push({
+            status: query.status,
+        });
+    }
+
+    if (query.overdue === true) {
+        filters.push({
+            status: "ACTIVE",
+            endDate: {
+                lt: today,
+            },
+        });
+    }
+
+    if (query.history === true) {
+        filters.push({
+            OR: [
+                {
+                    status: {
+                        in: [
+                            "COMPLETED",
+                            "CANCELLED",
+                            "REJECTED",
+                        ],
+                    },
+                },
+                expired,
+            ],
+        });
+    }
+
+    return tx.booking.findMany({
+        where: {
+            AND: filters,
+        },
+
+        orderBy: [
+            { createdAt: "desc" },
+            { id: "desc" },
+        ],
+
+        ...getPaginationArgs(query),
+
+        select: bookingSummarySelect,
+    });
+}
+
+// ====================
+// Booking detail
+// ====================
+
+export function findParticipantBookingDetail(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    bookingId: string,
+) {
+    return tx.booking.findFirst({
+        where: {
+            id: bookingId,
+            ...participantFilter(userId),
+        },
+
+        select: bookingDetailSelect,
     });
 }

@@ -13,10 +13,14 @@ import {
 
 import {
     createBookingSchema,
+    bookingsQuerySchema,
+    bookingParamsSchema,
 } from "./booking.validators.js";
 
 import {
     createBooking,
+    getBookings,
+    getBookingDetail,
 } from "./booking.service.js";
 
 // ====================
@@ -45,6 +49,59 @@ export async function createBookingController(
     );
 
     res.status(201).json({
+        success: true,
+        data: booking,
+    });
+}
+// ====================
+// GET /bookings
+// ====================
+
+export async function getBookingsController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const query = validateInput(
+        bookingsQuerySchema,
+        req.query,
+        "query"
+    );
+
+    const result = await getBookings(
+        userId,
+        query
+    );
+
+    res.status(200).json({
+        success: true,
+        ...result,
+    });
+}
+
+// ====================
+// GET /bookings/:bookingId
+// ====================
+
+export async function getBookingDetailController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const booking = await getBookingDetail(
+        userId,
+        bookingId
+    );
+
+    res.status(200).json({
         success: true,
         data: booking,
     });

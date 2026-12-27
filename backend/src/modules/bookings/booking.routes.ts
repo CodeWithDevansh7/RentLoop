@@ -22,10 +22,13 @@ import {
 import {
     requireNoQuery,
     parseJsonBody,
+    requireNoBody
 } from "../../middleware/request-validation.js";
 
 import {
     createBookingController,
+    getBookingsController,
+    getBookingDetailController,
 } from "./booking.controller.js";
 
 const router = Router();
@@ -57,6 +60,35 @@ router.post(
     parseJsonBody,
 
     createBookingController
+);
+
+// ====================
+// Get own bookings
+// ====================
+
+router.get(
+    "/",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireNoBody,
+
+    getBookingsController
+);
+
+// ====================
+// Get booking detail
+// ====================
+
+router.get(
+    "/:bookingId",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireNoQuery,
+    requireNoBody,
+
+    getBookingDetailController
 );
 
 export default router;

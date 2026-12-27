@@ -13,10 +13,13 @@ import prisma from "../../../src/db/prisma.js";
 
 import {
     createBooking,
+    getBookings,
+    getBookingDetail
 } from "../../../src/modules/bookings/booking.service.js";
 
 import {
     createBookingSchema,
+    bookingsQuerySchema
 } from "../../../src/modules/bookings/booking.validators.js";
 
 import * as bookingRepository

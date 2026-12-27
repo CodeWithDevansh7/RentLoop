@@ -7,10 +7,12 @@ import { AppError } from "../../utils/app-error.js";
 import {
     parseDateOnly,
     inclusiveDays,
+    formatDateOnly
 } from "../../utils/calendar-date.js";
 
 import {
     runListingTransaction,
+    runListingRead,
     lockListing,
     readDatabaseClock,
     success,
@@ -24,6 +26,7 @@ import {
     findListingOwnership,
     findEffectiveCalendarClaims,
     getListingPhysicalAvailability,
+    
 } from "../listings/listing.repository.js";
 
 import {
@@ -36,6 +39,8 @@ import {
     hasOverlappingPendingRequest,
     createPendingBooking,
     insertBookingNotification,
+    findParticipantBookings,
+    findParticipantBookingDetail,
 } from "./booking.repository.js";
 
 import {
@@ -44,6 +49,7 @@ import {
 
 import {
     mapBookingDetail,
+    mapBookingSummary
 } from "./booking.mapper.js";
 
 import type {
@@ -51,7 +57,12 @@ import type {
     BookingDetailDto,
     ContactMethod,
     SharedContact,
+    BookingsQuery
 } from "./booking.types.js";
+
+import {
+    getPageResult,
+} from "../../utils/pagination.js";
 
 // ====================
 // Error helpers
@@ -405,4 +416,92 @@ export async function createBooking(
     });
 
     return unwrap(outcome);
+}
+
+// ====================
+// Booking retrieval
+// ====================
+
+export function getBookings(
+    userId: string,
+    query: BookingsQuery,
+) {
+    return runListingRead(async tx => {
+        const clock = await readDatabaseClock(tx);
+
+        const rows = await findParticipantBookings(
+            tx,
+            userId,
+            query,
+            clock
+        );
+
+        const page = getPageResult(rows, query);
+
+        return {
+            data: page.data.map(
+                booking => mapBookingSummary(
+                    booking,
+                    userId,
+                    clock
+                )
+            ),
+
+            meta: page.meta,
+        };
+    });
+}
+
+// ====================
+// Booking detail
+// ====================
+
+export function getBookingDetail(
+    userId: string,
+    bookingId: string,
+) {
+    return runListingRead(async tx => {
+        const clock = await readDatabaseClock(tx);
+
+        const booking = await findParticipantBookingDetail(
+            tx,
+            userId,
+            bookingId
+        );
+
+        if (!booking) {
+            throw new AppError(
+                404,
+                "NOT_FOUND",
+                "Booking not found"
+            );
+        }
+
+        const startDate = formatDateOnly(booking.startDate);
+        const endDate = formatDateOnly(booking.endDate);
+
+        const canConsiderApproval =
+            booking.listing.owner.id === userId &&
+            booking.status === "PENDING" &&
+            booking.pendingExpiresAt > clock.now &&
+            booking.listing.status === "PUBLISHED" &&
+            startDate >= clock.today;
+
+        const approvalAvailable =
+            canConsiderApproval &&
+            await isBookingRangeAvailable(
+                tx,
+                booking.listing.id,
+                startDate,
+                endDate,
+                clock
+            );
+
+        return mapBookingDetail(
+            booking,
+            userId,
+            clock,
+            approvalAvailable
+        );
+    });
 }
