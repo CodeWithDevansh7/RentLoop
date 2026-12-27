@@ -21,6 +21,15 @@ import {
     readDatabaseClock,
 } from "../../../src/modules/listings/listing.transaction.js";
 
+import {
+    browseListings,
+    changeListingStatus,
+} from "../../../src/modules/listings/listing.service.js";
+
+import {
+    browseListingsQuerySchema,
+} from "../../../src/modules/listings/listing.validators.js";
+
 describe("Listing availability", () => {
     const marker = randomUUID();
     const listingIds: string[] = [];
@@ -499,5 +508,57 @@ describe("Listing availability", () => {
             statusCode: 403,
             code: "FORBIDDEN",
         });
+    });
+
+    it("keeps marketplace filtering consistent with calendar availability", async () => {
+        for (const offset of [0, 1, 2, 3]) {
+            const date = dateString(offset);
+
+            const calendar = await getListingAvailability(
+                listingId, date, date
+            );
+
+            const marketplace = await browseListings(
+                browseListingsQuerySchema.parse({
+                    collegeId,
+                    startDate: date,
+                    endDate: date,
+                })
+            );
+
+            const available =
+                calendar.days[0]?.state === "AVAILABLE";
+
+            expect(
+                marketplace.data.some(item => item.id === listingId)
+            ).toBe(available);
+        }
+    });
+
+    it("allows blocking paused listings but rejects archived listings", async () => {
+        const date = dateString(20);
+
+        const result = await changeListingBlocks(
+            ownerId, pausedId, date, date, "block"
+        );
+
+        expect(result).toMatchObject({
+            addedDays: 1,
+        });
+
+        await changeListingStatus(
+            ownerId, pausedId, "ARCHIVED"
+        );
+
+        for (const action of ["block", "unblock"] as const) {
+            await expect(
+                changeListingBlocks(
+                    ownerId, pausedId, date, date, action
+                )
+            ).rejects.toMatchObject({
+                statusCode: 409,
+                code: "INVALID_STATE",
+            });
+        }
     });
 });
