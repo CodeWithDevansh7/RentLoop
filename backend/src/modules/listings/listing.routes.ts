@@ -34,6 +34,7 @@ import {
     browseListingsController,
     getListingController,
     changeListingStatusController,
+    getListingAvailabilityController
 } from "./listing.controller.js";
 
 const router = Router();
@@ -66,6 +67,16 @@ router.get(
 
     getListingController
 );
+
+router.get(
+    "/:listingId/availability",
+
+    optionalAuthentication,
+    requireNoBody,
+
+    getListingAvailabilityController
+);
+
 
 // Create listing
 router.post(
@@ -135,5 +146,6 @@ router.patch(
 
     changeListingStatusController
 );
+
 
 export default router;

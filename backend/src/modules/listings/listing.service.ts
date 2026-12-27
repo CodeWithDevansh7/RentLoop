@@ -9,11 +9,6 @@ import {
     type PaginationInput,
 } from "../../utils/pagination.js";
 
-import {
-    TRANSACTION_OPTIONS,
-    configureTransaction,
-} from "../../utils/transaction.js";
-
 import type {
     CreateListingInput,
     UpdateListingInput,
@@ -68,6 +63,7 @@ import {
     runListingTransaction,
     lockListing,
     readDatabaseClock,
+    runListingRead
 } from "./listing.transaction.js";
 
 import type {
@@ -916,22 +912,6 @@ export async function replaceListingImages(
     );
 
     return result.listing;
-}
-
-function runListingRead<T>(
-    operation: (tx: Prisma.TransactionClient) => Promise<T>,
-): Promise<T> {
-    return prisma.$transaction(
-        async tx => {
-            await configureTransaction(tx);
-
-            return operation(tx);
-        },
-        {
-            ...TRANSACTION_OPTIONS,
-            isolationLevel: "RepeatableRead",
-        }
-    );
 }
 
 async function toListingPage(

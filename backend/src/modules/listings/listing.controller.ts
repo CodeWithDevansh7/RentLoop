@@ -22,7 +22,8 @@ import {
     listingParamsSchema,
     browseListingsQuerySchema,
     myListingsQuerySchema,
-    updateListingStatusSchema
+    updateListingStatusSchema,
+    availabilityQuerySchema
 } from "./listing.validators.js";
 
 import {
@@ -39,6 +40,10 @@ import {
     getMyListings,
     changeListingStatus
 } from "./listing.service.js";
+
+import {
+    getListingAvailability,
+} from "./listing.availability.service.js";
 
 // ====================
 // Ownership preflight
@@ -260,6 +265,35 @@ export async function changeListingStatusController(
         userId,
         listingId,
         status
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+}
+
+export async function getListingAvailabilityController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { listingId } = validateInput(
+        listingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const { startDate, endDate } = validateInput(
+        availabilityQuerySchema,
+        req.query,
+        "query"
+    );
+
+    const result = await getListingAvailability(
+        listingId,
+        startDate,
+        endDate,
+        getOptionalAuthContext(res)?.userId
     );
 
     res.status(200).json({

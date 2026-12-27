@@ -524,3 +524,79 @@ export function findMyListings(
         select: listingSummarySelect,
     });
 }
+
+
+export function findEffectiveCalendarClaims(
+    db: Prisma.TransactionClient,
+    listingId: string,
+    startDate: string,
+    endDate: string,
+    today: string,
+) {
+    return db.$queryRaw<{
+        date: string;
+        claimType: "BLOCK" | "RESERVATION";
+    }[]>`
+        SELECT
+            c.claim_date::text AS date,
+            c.claim_type AS "claimType"
+        FROM calendar_claims c
+        LEFT JOIN bookings b
+            ON b.id = c.booking_id
+            AND b.listing_id = c.listing_id
+        WHERE c.listing_id = ${listingId}::uuid
+            AND c.claim_date BETWEEN
+                ${startDate}::date AND ${endDate}::date
+            AND (
+                c.claim_type = 'BLOCK'
+                OR b.status IN ('ACTIVE', 'COMPLETED')
+                OR (
+                    b.status = 'CONFIRMED'
+                    AND b.end_date >= ${today}::date
+                )
+            )
+    `;
+}
+
+
+export async function getListingPhysicalAvailability(
+    db: Prisma.TransactionClient,
+    listingId: string,
+    today: string,
+) {
+    const rows = await db.$queryRaw<{
+        currentlyOverdue: boolean;
+        physicallyUnavailableToday: boolean;
+    }[]>`
+        SELECT
+            EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE listing_id = ${listingId}::uuid
+                    AND status = 'ACTIVE'
+                    AND end_date < ${today}::date
+            ) AS "currentlyOverdue",
+
+            EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE listing_id = ${listingId}::uuid
+                    AND (
+                        status = 'ACTIVE'
+                        OR (
+                            status = 'COMPLETED'
+                            AND actual_return_at >= (
+                                ${today}::date::timestamp
+                                AT TIME ZONE 'Asia/Kolkata'
+                            )
+                            AND actual_return_at < (
+                                (${today}::date + 1)::timestamp
+                                AT TIME ZONE 'Asia/Kolkata'
+                            )
+                        )
+                    )
+            ) AS "physicallyUnavailableToday"
+    `;
+
+    return rows[0]!;
+}

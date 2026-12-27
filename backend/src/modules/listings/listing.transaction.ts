@@ -65,3 +65,19 @@ export async function readDatabaseClock(
 
     return clock;
 }
+
+export function runListingRead<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+    return prisma.$transaction(
+        async tx => {
+            await configureTransaction(tx);
+
+            return operation(tx);
+        },
+        {
+            ...TRANSACTION_OPTIONS,
+            isolationLevel: "RepeatableRead",
+        }
+    );
+}

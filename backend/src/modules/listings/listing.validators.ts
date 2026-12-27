@@ -224,3 +224,18 @@ export const myListingsQuerySchema = z.strictObject({
 
     ...paginationShape,
 });
+
+export const availabilityQuerySchema = z.strictObject({
+    startDate: dateOnlySchema,
+    endDate: dateOnlySchema,
+}).refine(
+    ({ startDate, endDate }) => {
+        const days = inclusiveDays(startDate, endDate);
+
+        return days >= 1 && days <= 90;
+    },
+    {
+        path: ["endDate"],
+        message: "Date range must contain 1 to 90 inclusive days",
+    }
+);
