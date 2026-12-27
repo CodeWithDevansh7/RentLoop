@@ -1,13 +1,16 @@
-import { publicRequest } from "../auth/auth-client";
+import { apiRequest, publicRequest } from "../auth/auth-client";
 import type { ApiSuccess } from "../auth/auth.types";
 
 import type {
     BrowseListingsParams,
     Category,
     College,
+    GalleryOrderItem,
     ListingAvailability,
     ListingDetail,
+    ListingFieldsInput,
     ListingSummary,
+    UpdateListingInput,
 } from "./listing.types";
 
 export function getCategories(
@@ -83,5 +86,76 @@ export function getListingAvailability(
     return publicRequest<ListingAvailability>(
         `/listings/${encodeURIComponent(listingId)}/availability?${search.toString()}`,
         { signal }
+    );
+}
+
+export function buildCreateListingFormData(
+    input: ListingFieldsInput,
+    images: File[]
+): FormData {
+    const formData = new FormData();
+    formData.append("data", JSON.stringify(input));
+
+    for (const image of images) {
+        formData.append("images", image);
+    }
+
+    return formData;
+}
+
+export function buildReplaceListingImagesFormData(
+    order: GalleryOrderItem[],
+    files: File[]
+): FormData {
+    const formData = new FormData();
+    formData.append("data", JSON.stringify({ order }));
+
+    for (const file of files) {
+        formData.append("images", file);
+    }
+
+    return formData;
+}
+
+export function createListing(
+    input: ListingFieldsInput,
+    images: File[],
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingDetail>> {
+    return apiRequest<ListingDetail>("/listings", {
+        method: "POST",
+        body: buildCreateListingFormData(input, images),
+        signal,
+    });
+}
+
+export function updateListing(
+    listingId: string,
+    input: UpdateListingInput,
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingDetail>> {
+    return apiRequest<ListingDetail>(
+        `/listings/${encodeURIComponent(listingId)}`,
+        {
+            method: "PATCH",
+            body: JSON.stringify(input),
+            signal,
+        }
+    );
+}
+
+export function replaceListingImages(
+    listingId: string,
+    order: GalleryOrderItem[],
+    files: File[],
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingDetail>> {
+    return apiRequest<ListingDetail>(
+        `/listings/${encodeURIComponent(listingId)}/images`,
+        {
+            method: "PUT",
+            body: buildReplaceListingImagesFormData(order, files),
+            signal,
+        }
     );
 }

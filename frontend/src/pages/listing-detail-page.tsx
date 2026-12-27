@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
+import { useAuth } from "@/features/auth/use-auth";
 import { AvailabilityCalendar } from "@/features/listings/components/availability-calendar";
 import { getListingDetail } from "@/features/listings/listings-api";
 import type { ListingDetail } from "@/features/listings/listing.types";
@@ -22,6 +23,7 @@ const STATUS_BADGE_CLASS = {
 
 export default function ListingDetailPage() {
     const { listingId = "" } = useParams();
+    const { state: authState } = useAuth();
 
     const [listing, setListing] = useState<ListingDetail | null>(null);
     const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -78,12 +80,18 @@ export default function ListingDetailPage() {
     const activeImage =
         listing?.images[selectedImageIndex] ?? listing?.coverImage ?? null;
 
+    const canEditListing =
+        listing !== null &&
+        authState.status === "authenticated" &&
+        authState.user.id === listing.owner.id &&
+        listing.status !== "ARCHIVED";
+
     return (
         <div className="min-h-screen bg-background">
             <AppHeader />
 
             <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-                <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <Link
                         to="/marketplace"
                         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -91,6 +99,15 @@ export default function ListingDetailPage() {
                         <ArrowLeft className="size-4" aria-hidden="true" />
                         Back to Marketplace
                     </Link>
+
+                    {canEditListing && (
+                        <Link
+                            to={`/listings/${listing.id}/edit`}
+                            className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                        >
+                            Edit Listing
+                        </Link>
+                    )}
                 </div>
 
                 {loading && (

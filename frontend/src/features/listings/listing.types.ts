@@ -92,3 +92,39 @@ export interface BrowseListingsParams {
     page?: number;
     limit?: number;
 }
+
+export interface ListingFieldsInput {
+    title: string;
+    description: string;
+    categorySlug: string;
+    condition: ListingCondition;
+    dailyPrice: string;
+    preferredPickupLocation: string;
+    usageInstructions: string | null;
+    maxRentalDays: number;
+}
+
+export type UpdateListingInput = Partial<ListingFieldsInput> & {
+    useProfileCollege?: true;
+};
+
+export type GalleryOrderItem =
+    | { imageId: string }
+    | { uploadIndex: number };
+
+export interface GalleryReplacementInput {
+    order: GalleryOrderItem[];
+}
+
+export type GalleryEditorItem =
+    | {
+        kind: "existing";
+        id: string;
+        url: string;
+    }
+    | {
+        kind: "new";
+        key: string;
+        file: File;
+        previewUrl: string;
+    };

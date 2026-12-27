@@ -22,6 +22,8 @@ import OnboardingPage from "./pages/onboarding-page";
 import DashboardPage from "./pages/dashboard-page";
 import MarketplacePage from "./pages/marketplace-page";
 import ListingDetailPage from "./pages/listing-detail-page";
+import CreateListingPage from "./pages/create-listing-page";
+import EditListingPage from "./pages/edit-listing-page";
 
 export default function App() {
     return (
@@ -65,6 +67,14 @@ export default function App() {
                                 <Route
                                     path="/dashboard"
                                     element={<DashboardPage />}
+                                />
+                                <Route
+                                    path="/listings/new"
+                                    element={<CreateListingPage />}
+                                />
+                                <Route
+                                    path="/listings/:listingId/edit"
+                                    element={<EditListingPage />}
                                 />
                             </Route>
                         </Route>
