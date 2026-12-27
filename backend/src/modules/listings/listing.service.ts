@@ -63,11 +63,15 @@ import {
     runListingTransaction,
     lockListing,
     readDatabaseClock,
-    runListingRead
+    runListingRead,
+    success,
+    failure,
+    unwrap,
 } from "./listing.transaction.js";
 
 import type {
     ListingActionClock,
+    MutationOutcome,
 } from "./listing.transaction.js";
 
 import {
@@ -83,42 +87,6 @@ import {
     toListingDetailDto,
     toListingSummaryDto,
 } from "./listing.mapper.js";
-
-// ====================
-// Transaction outcomes
-// ====================
-
-type MutationOutcome<T> =
-    | { ok: true; value: T }
-    | { ok: false; error: AppError };
-
-function success<T>(
-    value: T,
-): MutationOutcome<T> {
-    return {
-        ok: true,
-        value,
-    };
-}
-
-function failure(
-    error: AppError,
-): { ok: false; error: AppError } {
-    return {
-        ok: false,
-        error,
-    };
-}
-
-function unwrap<T>(
-    outcome: MutationOutcome<T>,
-): T {
-    if (!outcome.ok) {
-        throw outcome.error;
-    }
-
-    return outcome.value;
-}
 
 // ====================
 // Error helpers
@@ -275,7 +243,7 @@ interface LockedListingContext {
     clock: ListingActionClock;
 }
 
-async function prepareLockedListing(
+export async function prepareLockedListing(
     tx: Prisma.TransactionClient,
     userId: string,
     listingId: string,
@@ -1113,11 +1081,13 @@ export async function changeListingStatus(
                 : await rejectListingPendingBookings(
                     tx,
                     listingId,
-                    status === "PAUSED"
-                        ? "LISTING_PAUSED"
-                        : "LISTING_ARCHIVED",
-                    clock.now
-                );
+                    clock.now,
+                    {
+                        reason: status === "PAUSED"
+                            ? "LISTING_PAUSED"
+                            : "LISTING_ARCHIVED",
+                    }
+                )
 
         const updated = await updateListingRecord(
             tx,

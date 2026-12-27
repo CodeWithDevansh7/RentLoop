@@ -600,3 +600,56 @@ export async function getListingPhysicalAvailability(
 
     return rows[0]!;
 }
+
+export function insertCalendarBlocks(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    startDate: string,
+    endDate: string,
+): Promise<number> {
+    return tx.$executeRaw`
+        INSERT INTO calendar_claims (
+            listing_id,
+            claim_date,
+            claim_type
+        )
+        SELECT
+            ${listingId}::uuid,
+            ${startDate}::date + days.offset_days,
+            'BLOCK'
+        FROM generate_series(
+            0,
+            ${endDate}::date - ${startDate}::date
+        ) AS days(offset_days)
+
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM calendar_claims c
+            WHERE c.listing_id = ${listingId}::uuid
+                AND c.claim_date =
+                    ${startDate}::date + days.offset_days
+                AND c.claim_type = 'BLOCK'
+        )
+    `;
+}
+
+export async function deleteCalendarBlocks(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    startDate: string,
+    endDate: string,
+): Promise<number> {
+    const result = await tx.calendarClaim.deleteMany({
+        where: {
+            listingId,
+            claimType: "BLOCK",
+
+            claimDate: {
+                gte: new Date(`${startDate}T00:00:00.000Z`),
+                lte: new Date(`${endDate}T00:00:00.000Z`),
+            },
+        },
+    });
+
+    return result.count;
+}

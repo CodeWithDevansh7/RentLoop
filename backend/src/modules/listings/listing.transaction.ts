@@ -7,6 +7,36 @@ import {
     configureTransaction,
 } from "../../utils/transaction.js";
 
+import type { AppError } from "../../utils/app-error.js";
+
+// Transaction Outcomes
+
+export type MutationOutcome<T> =
+    | { ok: true; value: T }
+    | { ok: false; error: AppError };
+
+export function success<T>(
+    value: T
+): MutationOutcome<T> {
+    return { ok: true, value };
+}
+
+export function failure(
+    error: AppError
+): { ok: false; error: AppError } {
+    return { ok: false, error };
+}
+
+export function unwrap<T>(
+    outcome: MutationOutcome<T>
+): T {
+    if (!outcome.ok) {
+        throw outcome.error;
+    }
+
+    return outcome.value;
+}
+
 export interface ListingActionClock {
     now: Date;
     today: string;
@@ -81,3 +111,4 @@ export function runListingRead<T>(
         }
     );
 }
+

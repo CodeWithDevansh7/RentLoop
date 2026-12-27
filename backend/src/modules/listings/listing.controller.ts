@@ -43,6 +43,7 @@ import {
 
 import {
     getListingAvailability,
+    changeListingBlocks
 } from "./listing.availability.service.js";
 
 // ====================
@@ -294,6 +295,54 @@ export async function getListingAvailabilityController(
         startDate,
         endDate,
         getOptionalAuthContext(res)?.userId
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+}
+
+export async function blockListingDatesController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { listingId } = validateInput(
+        listingParamsSchema, req.params, "params"
+    );
+
+    const { startDate, endDate } = validateInput(
+        availabilityQuerySchema, req.body, "body"
+    );
+
+    const result = await changeListingBlocks(
+        userId, listingId, startDate, endDate, "block"
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+}
+
+export async function unblockListingDatesController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { listingId } = validateInput(
+        listingParamsSchema, req.params, "params"
+    );
+
+    const { startDate, endDate } = validateInput(
+        availabilityQuerySchema, req.query, "query"
+    );
+
+    const result = await changeListingBlocks(
+        userId, listingId, startDate, endDate, "unblock"
     );
 
     res.status(200).json({

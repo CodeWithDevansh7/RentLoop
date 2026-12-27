@@ -34,7 +34,9 @@ import {
     browseListingsController,
     getListingController,
     changeListingStatusController,
-    getListingAvailabilityController
+    getListingAvailabilityController,
+    blockListingDatesController,
+    unblockListingDatesController
 } from "./listing.controller.js";
 
 const router = Router();
@@ -76,7 +78,6 @@ router.get(
 
     getListingAvailabilityController
 );
-
 
 // Create listing
 router.post(
@@ -145,6 +146,37 @@ router.patch(
     parseJsonBody,
 
     changeListingStatusController
+);
+
+router.put(
+    "/:listingId/blocks",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    blockListingDatesController
+);
+
+router.delete(
+    "/:listingId/blocks",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoBody,
+
+    unblockListingDatesController
 );
 
 

@@ -13,6 +13,7 @@ import app from "../../../src/app.js";
 import prisma from "../../../src/db/prisma.js";
 
 import {
+    changeListingBlocks,
     getListingAvailability,
 } from "../../../src/modules/listings/listing.availability.service.js";
 
@@ -31,6 +32,7 @@ describe("Listing availability", () => {
     let pausedId: string;
     let today: string;
     let activeBookingId: string;
+    let borrowerId: string;
 
     function dateAt(offset: number): Date {
         const date = new Date(`${today}T00:00:00.000Z`);
@@ -72,6 +74,8 @@ describe("Listing availability", () => {
                 collegeId,
             },
         });
+
+        borrowerId = borrower.id;
 
         userIds.push(borrower.id);
 
@@ -183,6 +187,14 @@ describe("Listing availability", () => {
     });
 
     afterAll(async () => {
+        await prisma.notificationOutbox.deleteMany({
+            where: {
+                booking: {
+                    listingId: { in: listingIds },
+                },
+            },
+        });
+
         await prisma.calendarClaim.deleteMany({
             where: { listingId: { in: listingIds } },
         });
@@ -282,5 +294,210 @@ describe("Listing availability", () => {
                 endDate: dateString(90),
             })
             .expect(400);
+    });
+
+    it("blocks dates and atomically rejects overlapping pending requests", async () => {
+        const { now } = await readDatabaseClock(prisma);
+
+        const pending = await prisma.booking.create({
+            data: {
+                listingId,
+                borrowerId,
+                startDate: dateAt(7),
+                endDate: dateAt(8),
+                status: "PENDING",
+                dailyPriceSnapshot: "50.00",
+                borrowerContactEmail: "borrower@example.com",
+                pendingExpiresAt: new Date(
+                    now.getTime() + 3_600_000
+                ),
+            },
+        });
+
+        const result = await changeListingBlocks(
+            ownerId,
+            listingId,
+            dateString(5),
+            dateString(7),
+            "block"
+        );
+
+        expect(result).toMatchObject({
+            addedDays: 3,
+            rejectedPendingCount: 1,
+        });
+
+        expect(await prisma.booking.findUnique({
+            where: { id: pending.id },
+        })).toMatchObject({
+            status: "REJECTED",
+            closedReason: "LENDER_BLOCKED",
+            borrowerContactEmail: null,
+        });
+
+        expect(await prisma.notificationOutbox.count({
+            where: {
+                bookingId: pending.id,
+                recipientId: borrowerId,
+                eventType: "BOOKING_REJECTED",
+            },
+        })).toBe(1);
+
+        const repeated = await changeListingBlocks(
+            ownerId,
+            listingId,
+            dateString(5),
+            dateString(7),
+            "block"
+        );
+
+        expect(repeated).toMatchObject({
+            addedDays: 0,
+            rejectedPendingCount: 0,
+        });
+    });
+
+    it("rejects the entire range when a reservation conflicts", async () => {
+        // The existing fixture reserves day 2.
+        await expect(
+            changeListingBlocks(
+                ownerId,
+                listingId,
+                dateString(2),
+                dateString(3),
+                "block"
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "BOOKING_CONFLICT",
+        });
+
+        expect(await prisma.calendarClaim.count({
+            where: {
+                listingId,
+                claimType: "BLOCK",
+                claimDate: dateAt(3),
+            },
+        })).toBe(0);
+    });
+
+    it("unblocks manual days without deleting reservations", async () => {
+        await changeListingBlocks(
+            ownerId,
+            listingId,
+            dateString(4),
+            dateString(4),
+            "block"
+        );
+
+        const result = await changeListingBlocks(
+            ownerId,
+            listingId,
+            dateString(2),
+            dateString(4),
+            "unblock"
+        );
+
+        expect(result).toMatchObject({
+            removedDays: 1,
+        });
+
+        expect(await prisma.calendarClaim.count({
+            where: {
+                listingId,
+                claimType: "RESERVATION",
+                claimDate: dateAt(2),
+            },
+        })).toBe(1);
+
+        const repeated = await changeListingBlocks(
+            ownerId,
+            listingId,
+            dateString(2),
+            dateString(4),
+            "unblock"
+        );
+
+        expect(repeated).toMatchObject({
+            removedDays: 0,
+        });
+    });
+
+    it("serializes concurrent overlapping block requests", async () => {
+        const results = await Promise.all([
+            changeListingBlocks(
+                ownerId,
+                listingId,
+                dateString(10),
+                dateString(12),
+                "block"
+            ),
+
+            changeListingBlocks(
+                ownerId,
+                listingId,
+                dateString(11),
+                dateString(13),
+                "block"
+            ),
+        ]);
+
+        const totalAdded = results.reduce(
+            (sum, result) =>
+                sum + ("addedDays" in result ? result.addedDays : 0),
+            0
+        );
+
+        expect(totalAdded).toBe(4);
+
+        expect(await prisma.calendarClaim.count({
+            where: {
+                listingId,
+                claimType: "BLOCK",
+                claimDate: {
+                    gte: dateAt(10),
+                    lte: dateAt(13),
+                },
+            },
+        })).toBe(4);
+    });
+
+    it("rejects today and dates beyond the allowed horizon", async () => {
+        await expect(
+            changeListingBlocks(
+                ownerId, listingId, today, today, "block"
+            )
+        ).rejects.toMatchObject({
+            statusCode: 400,
+            code: "VALIDATION_ERROR",
+        });
+
+        await expect(
+            changeListingBlocks(
+                ownerId,
+                listingId,
+                dateString(366),
+                dateString(366),
+                "block"
+            )
+        ).rejects.toMatchObject({
+            statusCode: 400,
+            code: "VALIDATION_ERROR",
+        });
+    });
+
+    it("prevents non-owners from blocking dates", async () => {
+        await expect(
+            changeListingBlocks(
+                borrowerId,
+                listingId,
+                dateString(20),
+                dateString(20),
+                "block"
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            code: "FORBIDDEN",
+        });
     });
 });

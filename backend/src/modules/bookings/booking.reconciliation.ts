@@ -1,4 +1,4 @@
-import type { Prisma } from "../../generated/prisma/client.js";
+import { Prisma } from "../../generated/prisma/client.js";
 
 import type {
     ListingActionClock,
@@ -10,6 +10,16 @@ interface ReconciliationResult {
     notificationCount: number;
 }
 
+type PendingRejection =
+    | {
+        reason: "LISTING_PAUSED" | "LISTING_ARCHIVED";
+    }
+    | {
+        reason: "LENDER_BLOCKED";
+        startDate: string;
+        endDate: string;
+    };
+    
 /**
  * Caller must already hold the listing row lock.
  *
@@ -143,18 +153,26 @@ export async function reconcileListingBookings(
 
 
 // Caller must hold the listing lock and reconcile expired bookings first.
+
 export async function rejectListingPendingBookings(
     tx: Prisma.TransactionClient,
     listingId: string,
-    reason: "LISTING_PAUSED" | "LISTING_ARCHIVED",
     now: Date,
+    rejection: PendingRejection,
 ): Promise<number> {
+    const overlap = rejection.reason === "LENDER_BLOCKED"
+        ? Prisma.sql`
+            AND start_date <= ${rejection.endDate}::date
+            AND end_date >= ${rejection.startDate}::date
+        `
+        : Prisma.empty;
+
     const rows = await tx.$queryRaw<{ count: number }[]>`
         WITH rejected AS (
             UPDATE bookings
             SET
                 status = 'REJECTED',
-                closed_reason = ${reason},
+                closed_reason = ${rejection.reason},
                 closed_at = ${now}::timestamptz,
                 updated_at = ${now}::timestamptz,
 
@@ -165,6 +183,7 @@ export async function rejectListingPendingBookings(
 
             WHERE listing_id = ${listingId}::uuid
                 AND status = 'PENDING'
+                ${overlap}
 
             RETURNING id, borrower_id
         ),
