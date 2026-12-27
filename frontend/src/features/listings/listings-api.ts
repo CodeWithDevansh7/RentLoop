@@ -1,0 +1,87 @@
+import { publicRequest } from "../auth/auth-client";
+import type { ApiSuccess } from "../auth/auth.types";
+
+import type {
+    BrowseListingsParams,
+    Category,
+    College,
+    ListingAvailability,
+    ListingDetail,
+    ListingSummary,
+} from "./listing.types";
+
+export function getCategories(
+    signal?: AbortSignal
+): Promise<ApiSuccess<Category[]>> {
+    return publicRequest<Category[]>("/categories", { signal });
+}
+
+export function getColleges(
+    params: { q?: string; page?: number; limit?: number },
+    signal?: AbortSignal
+): Promise<ApiSuccess<College[]>> {
+    const search = new URLSearchParams({
+        page: String(params.page ?? 1),
+        limit: String(params.limit ?? 20),
+    });
+
+    if (params.q) {
+        search.set("q", params.q);
+    }
+
+    return publicRequest<College[]>(`/colleges?${search.toString()}`, {
+        signal,
+    });
+}
+
+export function getListings(
+    params: BrowseListingsParams,
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingSummary[]>> {
+    const search = new URLSearchParams();
+
+    if (params.q) search.set("q", params.q);
+    if (params.category) search.set("category", params.category);
+    if (params.collegeId) search.set("collegeId", params.collegeId);
+    if (params.minPrice) search.set("minPrice", params.minPrice);
+    if (params.maxPrice) search.set("maxPrice", params.maxPrice);
+    if (params.startDate) search.set("startDate", params.startDate);
+    if (params.endDate) search.set("endDate", params.endDate);
+    if (params.sort) search.set("sort", params.sort);
+    if (params.page) search.set("page", String(params.page));
+    if (params.limit) search.set("limit", String(params.limit));
+
+    const query = search.toString();
+
+    return publicRequest<ListingSummary[]>(
+        query ? `/listings?${query}` : "/listings",
+        { signal }
+    );
+}
+
+export function getListingDetail(
+    listingId: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingDetail>> {
+    return publicRequest<ListingDetail>(
+        `/listings/${encodeURIComponent(listingId)}`,
+        { signal }
+    );
+}
+
+export function getListingAvailability(
+    listingId: string,
+    startDate: string,
+    endDate: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingAvailability>> {
+    const search = new URLSearchParams({
+        startDate,
+        endDate,
+    });
+
+    return publicRequest<ListingAvailability>(
+        `/listings/${encodeURIComponent(listingId)}/availability?${search.toString()}`,
+        { signal }
+    );
+}

@@ -20,6 +20,8 @@ import {
 import LoginPage from "./pages/login-page";
 import OnboardingPage from "./pages/onboarding-page";
 import DashboardPage from "./pages/dashboard-page";
+import MarketplacePage from "./pages/marketplace-page";
+import ListingDetailPage from "./pages/listing-detail-page";
 
 export default function App() {
     return (
@@ -29,7 +31,17 @@ export default function App() {
                     <Routes>
                         <Route
                             path="/"
-                            element={<Navigate to="/login" replace />}
+                            element={<Navigate to="/marketplace" replace />}
+                        />
+
+                        <Route
+                            path="/marketplace"
+                            element={<MarketplacePage />}
+                        />
+
+                        <Route
+                            path="/listings/:listingId"
+                            element={<ListingDetailPage />}
                         />
 
                         <Route element={<RequireGuest />}>

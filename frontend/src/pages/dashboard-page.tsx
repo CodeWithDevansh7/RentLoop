@@ -2,6 +2,8 @@ import {
     useState,
 } from "react";
 
+import { Link } from "react-router-dom";
+
 import {
     useAuth,
 } from "../features/auth/use-auth";
@@ -42,17 +44,26 @@ export default function DashboardPage() {
 
     return (
         <main className="mx-auto max-w-5xl space-y-8 px-6 py-12">
-            <header className="flex items-center justify-between">
+            <header className="flex items-center justify-between gap-4">
                 <h1 className="text-3xl font-semibold">
                     RentLoop
                 </h1>
 
-                <button
-                    onClick={() => void logout()}
-                    className="rounded-md border px-4 py-2"
-                >
-                    Logout
-                </button>
+                <div className="flex items-center gap-3">
+                    <Link
+                        to="/marketplace"
+                        className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+                    >
+                        Marketplace
+                    </Link>
+
+                    <button
+                        onClick={() => void logout()}
+                        className="rounded-md border px-4 py-2"
+                    >
+                        Logout
+                    </button>
+                </div>
             </header>
 
             <section className="space-y-4 rounded-xl border bg-card p-6">

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
     loginWithGoogle,
@@ -33,13 +33,22 @@ export default function LoginPage() {
                     </p>
                 )}
 
-                <button
-                    type="button"
-                    onClick={loginWithGoogle}
-                    className="w-full rounded-md bg-primary px-4 py-3 font-medium text-primary-foreground"
-                >
-                    Continue with Google
-                </button>
+                <div className="space-y-3">
+                    <button
+                        type="button"
+                        onClick={loginWithGoogle}
+                        className="w-full rounded-md bg-primary px-4 py-3 font-medium text-primary-foreground"
+                    >
+                        Continue with Google
+                    </button>
+
+                    <Link
+                        to="/marketplace"
+                        className="block w-full rounded-md border px-4 py-2.5 text-center text-sm font-medium hover:bg-muted"
+                    >
+                        Browse marketplace
+                    </Link>
+                </div>
             </section>
         </main>
     );
