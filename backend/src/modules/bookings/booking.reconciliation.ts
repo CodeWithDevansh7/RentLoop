@@ -15,11 +15,11 @@ type PendingRejection =
         reason: "LISTING_PAUSED" | "LISTING_ARCHIVED";
     }
     | {
-        reason: "LENDER_BLOCKED";
+        reason: "LENDER_BLOCKED" | "BOOKING_CONFLICT";
         startDate: string;
         endDate: string;
     };
-    
+
 /**
  * Caller must already hold the listing row lock.
  *
@@ -160,7 +160,7 @@ export async function rejectListingPendingBookings(
     now: Date,
     rejection: PendingRejection,
 ): Promise<number> {
-    const overlap = rejection.reason === "LENDER_BLOCKED"
+    const overlap = "startDate" in rejection
         ? Prisma.sql`
             AND start_date <= ${rejection.endDate}::date
             AND end_date >= ${rejection.startDate}::date

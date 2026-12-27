@@ -29,6 +29,7 @@ import {
     createBookingController,
     getBookingsController,
     getBookingDetailController,
+    approveBookingController
 } from "./booking.controller.js";
 
 const router = Router();
@@ -89,6 +90,22 @@ router.get(
     requireNoBody,
 
     getBookingDetailController
+);
+
+router.post(
+    "/:bookingId/approve",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    approveBookingController
 );
 
 export default router;

@@ -345,3 +345,94 @@ export function findParticipantBookingDetail(
         select: bookingDetailSelect,
     });
 }
+
+// ====================
+// Mutation preflight
+// ====================
+
+export function findParticipantBookingIdentity(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    bookingId: string,
+) {
+    return tx.booking.findFirst({
+        where: {
+            id: bookingId,
+            ...participantFilter(userId),
+        },
+
+        select: {
+            listingId: true,
+            borrowerId: true,
+
+            listing: {
+                select: {
+                    ownerId: true,
+                },
+            },
+        },
+    });
+}
+
+// ====================
+// Reserve all booking dates
+// ====================
+
+export function insertReservationClaims(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    bookingId: string,
+    startDate: string,
+    endDate: string,
+    now: Date,
+) {
+    return tx.$executeRaw`
+        INSERT INTO calendar_claims (
+            listing_id,
+            booking_id,
+            claim_date,
+            claim_type,
+            created_at
+        )
+
+        SELECT
+            ${listingId}::uuid,
+            ${bookingId}::uuid,
+            ${startDate}::date + day_offset,
+            'RESERVATION',
+            ${now}::timestamptz
+
+        FROM generate_series(
+            0,
+            ${endDate}::date - ${startDate}::date
+        ) AS days(day_offset)
+    `;
+}
+
+// ====================
+// Confirm pending booking
+// ====================
+
+export function confirmPendingBooking(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    contact: SharedContact,
+    now: Date,
+) {
+    return tx.booking.updateMany({
+        where: {
+            id: bookingId,
+            status: "PENDING",
+        },
+
+        data: {
+            status: "CONFIRMED",
+
+            approvedAt: now,
+            updatedAt: now,
+
+            lenderContactEmail: contact.email,
+            lenderContactPhone: contact.phone,
+        },
+    });
+}

@@ -15,12 +15,14 @@ import {
     createBookingSchema,
     bookingsQuerySchema,
     bookingParamsSchema,
+    approveBookingSchema
 } from "./booking.validators.js";
 
 import {
     createBooking,
     getBookings,
     getBookingDetail,
+    approveBooking
 } from "./booking.service.js";
 
 // ====================
@@ -99,6 +101,40 @@ export async function getBookingDetailController(
     const booking = await getBookingDetail(
         userId,
         bookingId
+    );
+
+    res.status(200).json({
+        success: true,
+        data: booking,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/approve
+// ====================
+
+export async function approveBookingController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const input = validateInput(
+        approveBookingSchema,
+        req.body,
+        "body"
+    );
+
+    const booking = await approveBooking(
+        userId,
+        bookingId,
+        input
     );
 
     res.status(200).json({

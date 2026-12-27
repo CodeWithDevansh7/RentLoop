@@ -14,12 +14,14 @@ import prisma from "../../../src/db/prisma.js";
 import {
     createBooking,
     getBookings,
-    getBookingDetail
+    getBookingDetail,
+    approveBooking
 } from "../../../src/modules/bookings/booking.service.js";
 
 import {
     createBookingSchema,
-    bookingsQuerySchema
+    bookingsQuerySchema,
+    approveBookingSchema
 } from "../../../src/modules/bookings/booking.validators.js";
 
 import * as bookingRepository
@@ -695,5 +697,642 @@ describe("Booking transaction integrity", () => {
                 },
             })
         ).toBe(0);
+    });
+});
+
+
+describe("Booking retrieval", () => {
+
+    it("returns bookings according to participant role", async () => {
+        await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const incoming = await getBookings(
+            ownerId,
+            bookingsQuerySchema.parse({
+                role: "lender",
+            })
+        );
+
+        const outgoing = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                role: "borrower",
+            })
+        );
+
+        expect(incoming.data).toHaveLength(1);
+        expect(outgoing.data).toHaveLength(1);
+
+        expect(incoming.data[0]?.myRole).toBe("LENDER");
+        expect(outgoing.data[0]?.myRole).toBe("BORROWER");
+
+        expect(incoming.data[0])
+            .not.toHaveProperty("otherPartyContact");
+
+        const unrelated = await getBookings(
+            otherBorrowerId,
+            bookingsQuerySchema.parse({})
+        );
+
+        expect(unrelated.data).toHaveLength(0);
+    });
+
+    it("rejects unrelated booking detail access", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await expect(
+            getBookingDetail(
+                otherBorrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 404,
+            code: "NOT_FOUND",
+        });
+    });
+
+    it("hides pending contacts and returns role-specific actions", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const borrowerDetail = await getBookingDetail(
+            borrowerId,
+            booking.id
+        );
+
+        const lenderDetail = await getBookingDetail(
+            ownerId,
+            booking.id
+        );
+
+        expect(borrowerDetail.otherPartyContact).toBeNull();
+        expect(lenderDetail.otherPartyContact).toBeNull();
+
+        expect(borrowerDetail.allowedActions).toEqual([
+            "CANCEL",
+        ]);
+
+        expect(lenderDetail.allowedActions).toEqual([
+            "APPROVE",
+            "REJECT",
+        ]);
+    });
+
+    it("filters effective expiry without modifying the database", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const clock = await readDatabaseClock(prisma);
+
+        await prisma.booking.update({
+            where: {
+                id: booking.id,
+            },
+            data: {
+                createdAt: new Date(
+                    clock.now.getTime() - 7_200_000
+                ),
+
+                pendingExpiresAt: new Date(
+                    clock.now.getTime() - 3_600_000
+                ),
+            },
+        });
+
+        const pending = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                status: "PENDING",
+            })
+        );
+
+        const expired = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                status: "EXPIRED",
+            })
+        );
+
+        const history = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                history: "true",
+            })
+        );
+
+        expect(pending.data).toHaveLength(0);
+        expect(expired.data).toHaveLength(1);
+        expect(history.data).toHaveLength(1);
+
+        expect(expired.data[0]).toMatchObject({
+            status: "EXPIRED",
+            closedReason: "PENDING_EXPIRED",
+        });
+
+        const detail = await getBookingDetail(
+            borrowerId,
+            booking.id
+        );
+
+        expect(detail.allowedActions).toEqual([]);
+        expect(detail.otherPartyContact).toBeNull();
+
+        const persisted =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: booking.id,
+                },
+            });
+
+        expect(persisted.status).toBe("PENDING");
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    eventType: "BOOKING_EXPIRED",
+                },
+            })
+        ).toBe(0);
+    });
+
+    it("returns correct pagination metadata", async () => {
+        await createBooking(
+            borrowerId,
+            bookingInput(1, 2)
+        );
+
+        await createBooking(
+            borrowerId,
+            bookingInput(3, 4)
+        );
+
+        const first = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                page: "1",
+                limit: "1",
+            })
+        );
+
+        const second = await getBookings(
+            borrowerId,
+            bookingsQuerySchema.parse({
+                page: "2",
+                limit: "1",
+            })
+        );
+
+        expect(first.data).toHaveLength(1);
+        expect(second.data).toHaveLength(1);
+
+        expect(first.meta.hasNext).toBe(true);
+        expect(second.meta.hasNext).toBe(false);
+
+        expect(first.data[0]?.id)
+            .not.toBe(second.data[0]?.id);
+    });
+
+    it("rejects contradictory query parameters", () => {
+        expect(
+            bookingsQuerySchema.safeParse({
+                status: "PENDING",
+                overdue: "true",
+            }).success
+        ).toBe(false);
+
+        expect(
+            bookingsQuerySchema.safeParse({
+                history: "true",
+                status: "ACTIVE",
+            }).success
+        ).toBe(false);
+
+        expect(
+            bookingsQuerySchema.safeParse({
+                limit: "51",
+            }).success
+        ).toBe(false);
+    });
+});
+
+
+describe("Booking approval", () => {
+    const approvalInput = approveBookingSchema.parse({
+        contactMethods: ["EMAIL"],
+    });
+
+    it("confirms booking and reserves every inclusive date", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput(1, 3)
+        );
+
+        const approved = await approveBooking(
+            ownerId,
+            booking.id,
+            approvalInput
+        );
+
+        expect(approved).toMatchObject({
+            status: "CONFIRMED",
+            dailyPrice: "35.50",
+            totalPrice: "106.50",
+            allowedActions: ["CANCEL"],
+        });
+
+        expect(approved.otherPartyContact?.email)
+            .toBeTruthy();
+
+        expect(approved.approvedAt).not.toBeNull();
+
+        const claims = await prisma.calendarClaim.findMany({
+            where: {
+                bookingId: booking.id,
+            },
+            orderBy: {
+                claimDate: "asc",
+            },
+        });
+
+        expect(
+            claims.map(claim =>
+                formatDateOnly(claim.claimDate)
+            )
+        ).toEqual([day(1), day(2), day(3)]);
+
+        expect(
+            claims.every(
+                claim => claim.claimType === "RESERVATION"
+            )
+        ).toBe(true);
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    recipientId: borrowerId,
+                    eventType: "BOOKING_CONFIRMED",
+                },
+            })
+        ).toBe(1);
+    });
+
+    it("atomically rejects overlapping pending bookings", async () => {
+        const first = await createBooking(
+            borrowerId,
+            bookingInput(1, 3)
+        );
+
+        const second = await createBooking(
+            otherBorrowerId,
+            bookingInput(3, 5)
+        );
+
+        await approveBooking(
+            ownerId,
+            first.id,
+            approvalInput
+        );
+
+        const rejected =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: second.id,
+                },
+            });
+
+        expect(rejected.status).toBe("REJECTED");
+
+        expect(rejected.closedReason)
+            .toBe("BOOKING_CONFLICT");
+
+        expect(rejected.borrowerContactEmail).toBeNull();
+        expect(rejected.borrowerContactPhone).toBeNull();
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: second.id,
+                },
+            })
+        ).toBe(0);
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: second.id,
+                    recipientId: otherBorrowerId,
+                    eventType: "BOOKING_REJECTED",
+                },
+            })
+        ).toBe(1);
+    });
+
+    it("allows only one concurrent overlapping approval", async () => {
+        const first = await createBooking(
+            borrowerId,
+            bookingInput(1, 3)
+        );
+
+        const second = await createBooking(
+            otherBorrowerId,
+            bookingInput(2, 4)
+        );
+
+        const results = await Promise.allSettled([
+            approveBooking(
+                ownerId,
+                first.id,
+                approvalInput
+            ),
+
+            approveBooking(
+                ownerId,
+                second.id,
+                approvalInput
+            ),
+        ]);
+
+        const successful = results.filter(
+            result => result.status === "fulfilled"
+        );
+
+        const failed = results.filter(
+            result => result.status === "rejected"
+        );
+
+        expect(successful).toHaveLength(1);
+        expect(failed).toHaveLength(1);
+
+        expect(failed[0]?.reason).toMatchObject({
+            statusCode: 409,
+            code: "BOOKING_CONFLICT",
+        });
+
+        expect(
+            await prisma.booking.count({
+                where: {
+                    listingId,
+                    status: "CONFIRMED",
+                },
+            })
+        ).toBe(1);
+
+        expect(
+            await prisma.booking.count({
+                where: {
+                    listingId,
+                    status: "REJECTED",
+                },
+            })
+        ).toBe(1);
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    listingId,
+                },
+            })
+        ).toBe(3);
+    });
+
+    it("allows concurrent non-overlapping approvals", async () => {
+        const first = await createBooking(
+            borrowerId,
+            bookingInput(1, 3)
+        );
+
+        const second = await createBooking(
+            otherBorrowerId,
+            bookingInput(4, 6)
+        );
+
+        const results = await Promise.all([
+            approveBooking(
+                ownerId,
+                first.id,
+                approvalInput
+            ),
+
+            approveBooking(
+                ownerId,
+                second.id,
+                approvalInput
+            ),
+        ]);
+
+        expect(
+            results.every(
+                booking => booking.status === "CONFIRMED"
+            )
+        ).toBe(true);
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    listingId,
+                },
+            })
+        ).toBe(6);
+    });
+
+    it("makes repeated approval idempotent", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const first = await approveBooking(
+            ownerId,
+            booking.id,
+            approvalInput
+        );
+
+        const second = await approveBooking(
+            ownerId,
+            booking.id,
+            {
+                contactMethods: ["PHONE"],
+            }
+        );
+
+        expect(second).toEqual(first);
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: booking.id,
+                },
+            })
+        ).toBe(3);
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    eventType: "BOOKING_CONFIRMED",
+                },
+            })
+        ).toBe(1);
+    });
+
+    it("rejects approval after borrower contact changes", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await prisma.user.update({
+            where: {
+                id: borrowerId,
+            },
+            data: {
+                email: `${randomUUID()}@example.test`,
+            },
+        });
+
+        await expect(
+            approveBooking(
+                ownerId,
+                booking.id,
+                approvalInput
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "CONTACT_CHANGED",
+        });
+
+        const persisted =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: booking.id,
+                },
+            });
+
+        expect(persisted.status).toBe("PENDING");
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: booking.id,
+                },
+            })
+        ).toBe(0);
+    });
+
+    it("honors the original price and rental duration", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput(1, 3)
+        );
+
+        await prisma.listing.update({
+            where: {
+                id: listingId,
+            },
+            data: {
+                dailyPrice: "90.00",
+                maxRentalDays: 1,
+            },
+        });
+
+        const approved = await approveBooking(
+            ownerId,
+            booking.id,
+            approvalInput
+        );
+
+        expect(approved).toMatchObject({
+            status: "CONFIRMED",
+            dailyPrice: "35.50",
+            totalPrice: "106.50",
+            durationDays: 3,
+        });
+    });
+
+    it("rejects unauthorized approval", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await expect(
+            approveBooking(
+                borrowerId,
+                booking.id,
+                approvalInput
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            code: "FORBIDDEN",
+        });
+
+        await expect(
+            approveBooking(
+                otherBorrowerId,
+                booking.id,
+                approvalInput
+            )
+        ).rejects.toMatchObject({
+            statusCode: 404,
+            code: "NOT_FOUND",
+        });
+    });
+
+    it("rejects expired booking but commits reconciliation", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const clock = await readDatabaseClock(prisma);
+
+        await prisma.booking.update({
+            where: {
+                id: booking.id,
+            },
+            data: {
+                createdAt: new Date(
+                    clock.now.getTime() - 7_200_000
+                ),
+
+                pendingExpiresAt: new Date(
+                    clock.now.getTime() - 3_600_000
+                ),
+            },
+        });
+
+        await expect(
+            approveBooking(
+                ownerId,
+                booking.id,
+                approvalInput
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "BOOKING_EXPIRED",
+        });
+
+        const expired =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: booking.id,
+                },
+            });
+
+        expect(expired.status).toBe("EXPIRED");
+        expect(expired.closedReason).toBe("PENDING_EXPIRED");
+        expect(expired.borrowerContactEmail).toBeNull();
     });
 });

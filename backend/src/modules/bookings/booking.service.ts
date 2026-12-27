@@ -31,6 +31,7 @@ import {
 
 import {
     reconcileListingBookings,
+    rejectListingPendingBookings
 } from "./booking.reconciliation.js";
 
 import {
@@ -41,6 +42,9 @@ import {
     insertBookingNotification,
     findParticipantBookings,
     findParticipantBookingDetail,
+    findParticipantBookingIdentity,
+    insertReservationClaims,
+    confirmPendingBooking,
 } from "./booking.repository.js";
 
 import {
@@ -57,7 +61,8 @@ import type {
     BookingDetailDto,
     ContactMethod,
     SharedContact,
-    BookingsQuery
+    BookingsQuery,
+    ApproveBookingInput
 } from "./booking.types.js";
 
 import {
@@ -504,4 +509,373 @@ export function getBookingDetail(
             approvalAvailable
         );
     });
+}
+
+// ====================
+// Approve booking
+// ====================
+
+export async function approveBooking(
+    lenderId: string,
+    bookingId: string,
+    input: ApproveBookingInput,
+): Promise<BookingDetailDto> {
+
+    // Initial participant authorization.
+
+    const identity =
+        await findParticipantBookingIdentity(
+            prisma,
+            lenderId,
+            bookingId
+        );
+
+    if (!identity) {
+        throw new AppError(
+            404,
+            "NOT_FOUND",
+            "Booking not found"
+        );
+    }
+
+    if (identity.listing.ownerId !== lenderId) {
+        throw new AppError(
+            403,
+            "FORBIDDEN",
+            "Only the lender can approve this booking"
+        );
+    }
+
+    const { listingId } = identity;
+
+    const outcome = await runListingTransaction<
+        MutationOutcome<BookingDetailDto>
+    >(async tx => {
+
+        // 1. Listing lock always comes first.
+
+        if (!await lockListing(tx, listingId)) {
+            return failure(listingNotFound());
+        }
+
+        const initialBooking =
+            await findParticipantBookingDetail(
+                tx,
+                lenderId,
+                bookingId
+            );
+
+        if (!initialBooking) {
+            return failure(
+                new AppError(
+                    404,
+                    "NOT_FOUND",
+                    "Booking not found"
+                )
+            );
+        }
+
+        if (initialBooking.listing.owner.id !== lenderId) {
+            return failure(
+                new AppError(
+                    403,
+                    "FORBIDDEN",
+                    "Only the lender can approve this booking"
+                )
+            );
+        }
+
+        // 2. Lock both participant profiles in consistent order.
+        // Already confirmed retries do not recapture contacts.
+
+        const actors: Awaited<
+            ReturnType<typeof lockBookingActor>
+        >[] = [];
+
+        if (initialBooking.status === "PENDING") {
+            const ids = [
+                lenderId,
+                initialBooking.borrower.id,
+            ].sort();
+
+            for (const id of ids) {
+                actors.push(
+                    await lockBookingActor(tx, id)
+                );
+            }
+        }
+
+        // 3. Read fresh time after acquiring locks.
+
+        const clock = await readDatabaseClock(tx);
+
+        await reconcileListingBookings(
+            tx,
+            listingId,
+            lenderId,
+            clock
+        );
+
+        // 4. Re-read booking after reconciliation.
+
+        const booking =
+            await findParticipantBookingDetail(
+                tx,
+                lenderId,
+                bookingId
+            );
+
+        if (!booking) {
+            throw new Error(
+                "Booking disappeared during approval"
+            );
+        }
+
+        // 5. State and idempotency checks.
+
+        if (booking.status === "EXPIRED") {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_EXPIRED",
+                    "Booking has expired"
+                )
+            );
+        }
+
+        if (booking.status === "CONFIRMED") {
+            return success(
+                mapBookingDetail(
+                    booking,
+                    lenderId,
+                    clock,
+                    false
+                )
+            );
+        }
+
+        if (
+            booking.status === "REJECTED" &&
+            booking.closedReason === "BOOKING_CONFLICT"
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_CONFLICT",
+                    "Requested dates are no longer available"
+                )
+            );
+        }
+
+        if (booking.status !== "PENDING") {
+            return failure(
+                new AppError(
+                    409,
+                    "INVALID_STATE",
+                    "Booking cannot be approved",
+                    { status: booking.status }
+                )
+            );
+        }
+
+        if (booking.listing.status !== "PUBLISHED") {
+            return failure(
+                new AppError(
+                    409,
+                    "LISTING_UNAVAILABLE",
+                    "Listing is no longer available"
+                )
+            );
+        }
+
+        // 6. Validate dates and availability.
+
+        const startDate = formatDateOnly(
+            booking.startDate
+        );
+
+        const endDate = formatDateOnly(
+            booking.endDate
+        );
+
+        if (startDate < clock.today) {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_EXPIRED",
+                    "Scheduled pickup date has passed"
+                )
+            );
+        }
+
+        const available = await isBookingRangeAvailable(
+            tx,
+            listingId,
+            startDate,
+            endDate,
+            clock
+        );
+
+        if (!available) {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_CONFLICT",
+                    "Requested dates are no longer available"
+                )
+            );
+        }
+
+        // 7. Revalidate borrower contact consent.
+
+        const borrower = actors.find(
+            actor => actor?.id === booking.borrower.id
+        );
+
+        const lender = actors.find(
+            actor => actor?.id === lenderId
+        );
+
+        if (
+            !borrower ||
+            (
+                booking.borrowerContactEmail !== null &&
+                booking.borrowerContactEmail !== borrower.email
+            ) ||
+            (
+                booking.borrowerContactPhone !== null &&
+                booking.borrowerContactPhone !== borrower.phone
+            )
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "CONTACT_CHANGED",
+                    "Borrower contact details have changed. Cancel and rebook"
+                )
+            );
+        }
+
+        if (!lender) {
+            return failure(
+                new AppError(
+                    401,
+                    "INVALID_SESSION",
+                    "User no longer exists"
+                )
+            );
+        }
+
+        if (!lender.collegeId) {
+            return failure(
+                new AppError(
+                    403,
+                    "ONBOARDING_REQUIRED",
+                    "Complete onboarding before approving bookings"
+                )
+            );
+        }
+
+        const contact = captureSelectedContact(
+            lender,
+            input.contactMethods
+        );
+
+        if (!contact) {
+            return failure(
+                new AppError(
+                    409,
+                    "CONTACT_UNAVAILABLE",
+                    "Selected contact methods are unavailable"
+                )
+            );
+        }
+
+        // 8. Create all reservation claims.
+
+        const insertedDays = await insertReservationClaims(
+            tx,
+            listingId,
+            bookingId,
+            startDate,
+            endDate,
+            clock.now
+        );
+
+        if (
+            insertedDays !==
+            inclusiveDays(startDate, endDate)
+        ) {
+            throw new Error(
+                "Reservation claim count mismatch"
+            );
+        }
+
+        // 9. Transition PENDING -> CONFIRMED.
+
+        const updated = await confirmPendingBooking(
+            tx,
+            bookingId,
+            contact,
+            clock.now
+        );
+
+        if (updated.count !== 1) {
+            throw new Error(
+                "Booking confirmation state mismatch"
+            );
+        }
+
+        // 10. Reject every overlapping pending request.
+        // The approved booking is no longer PENDING.
+
+        await rejectListingPendingBookings(
+            tx,
+            listingId,
+            clock.now,
+            {
+                reason: "BOOKING_CONFLICT",
+                startDate,
+                endDate,
+            }
+        );
+
+        // 11. Notify approved borrower.
+
+        await insertBookingNotification(
+            tx,
+            {
+                bookingId,
+                recipientId: booking.borrower.id,
+                eventType: "BOOKING_CONFIRMED",
+                now: clock.now,
+            }
+        );
+
+        // 12. Return fresh committed-state projection.
+
+        const confirmed =
+            await findParticipantBookingDetail(
+                tx,
+                lenderId,
+                bookingId
+            );
+
+        if (!confirmed) {
+            throw new Error(
+                "Confirmed booking not found"
+            );
+        }
+
+        return success(
+            mapBookingDetail(
+                confirmed,
+                lenderId,
+                clock,
+                false
+            )
+        );
+    });
+
+    return unwrap(outcome);
 }
