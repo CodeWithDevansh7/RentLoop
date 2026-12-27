@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { paginationShape } from "../../utils/pagination.js";
+import { inclusiveDays } from "../../utils/calendar-date.js";
 
 // ====================
 // Shared field schemas
@@ -123,16 +124,6 @@ export const updateListingStatusSchema = z.strictObject({
 // ====================
 
 const MILLISECONDS_PER_DAY = 86_400_000;
-
-function inclusiveDays(
-    startDate: string,
-    endDate: string,
-): number {
-    const start = Date.parse(`${startDate}T00:00:00.000Z`);
-    const end = Date.parse(`${endDate}T00:00:00.000Z`);
-
-    return (end - start) / MILLISECONDS_PER_DAY + 1;
-}
 
 function toPaise(value: string): bigint {
     return BigInt(value.replace(".", ""));

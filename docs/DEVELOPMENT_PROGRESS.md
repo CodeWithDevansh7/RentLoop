@@ -1,7 +1,7 @@
 # RentLoop — Development Progress
 
 **Last updated:** 2026-12-27 (Day 5)\
-**Status:** Phase 6 complete and committed (developer reported). Phase 7 backend implementation through 7.7 complete (developer reported); 7.8 final regression and exact test totals await confirmation. Next: Phase 7F functional listing frontend, then Phase 8 booking engine.
+**Status:** Phases 1–7 complete, including functional listings frontend (developer reported final verification complete). Phase 8 — Booking Engine and Concurrency Control is next.
 
 ## Completed Phases
 
@@ -11,11 +11,10 @@
 - [x] Phase 4 — API Design and Contracts
 - [x] Phase 5 — Project Initialization and Development Environment Setup
 - [x] Phase 6 — Authentication and Onboarding
-- [x] Phase 7 — Listings and Availability (backend implementation through 7.7)
+- [x] Phase 7 — Listings and Availability (backend, functional frontend and final verification)
 
 ## Upcoming Phases
 
-- [ ] Phase 7F — Functional Listings Frontend Integration
 - [ ] Phase 8 — Booking Engine and Concurrency Control
 - [ ] Phase 9 — Handover, Return and Rental Lifecycle
 - [ ] Phase 10 — Frontend Integration and UI/UX Polishing
@@ -172,7 +171,7 @@
 
 ## Phase 7 — Listings and Availability (Days 4–5)
 
-Implementation status below reflects the developer's reported completion of 7.1–7.7. Exact test counts and final 7.8 results have not been independently verified.
+Implementation and final verification status below reflect the developer's reported completion of Phase 7. Exact final backend test counts, commit hashes and local command output were not supplied; no independent execution against the local repository was performed.
 
 ### 7.1 — Listing foundation
 
@@ -241,20 +240,50 @@ Implementation status below reflects the developer's reported completion of 7.1�
 - [x] Confirm marketplace/calendar consistency and paused/archived block regression checks.
 - [x] Confirm full backend unit/integration suite, application/test type checking, lint and production build.
 - [x] Confirm existing frontend authentication regression tests, lint and production build.
-- [x] Record actual test totals and final Git commit; synchronize this tracker with project sources.
+- [x] Developer reported completion of the final verification gate after Phase 7F.3.
+- [ ] Record exact backend test totals and Git commit hashes from local output when available; replace the project-source tracker with this revision. No invented counts or commit IDs.
 
 No new database tables, migrations or architectural changes were required for Phase 7. Booking commands, approval-versus-block races, verified handover/return and notification delivery remain scheduled for later phases.
 
-## Phase 7F — Functional Listings Frontend Integration (next)
+## Phase 7F — Functional Listings Frontend Integration (Day 5)
 
-Decision: implement functional UI alongside each backend phase to exercise real API workflows. Phase 10 remains final frontend integration and visual polishing, not the first frontend implementation.
+Decision: implement functional UI alongside each backend phase to exercise real API workflows. Phase 10 remains final integration and visual polishing, not the first frontend implementation. Use existing React/Tailwind/shadcn/UI, route guards, API client and CSRF infrastructure; no new dependencies or backend architecture changes for these frontend tasks.
 
-- [ ] 7F.1 — Public marketplace, search/filter/sort/pagination, listing details and read-only availability calendar.
-- [ ] 7F.2 — Create/edit listing forms, multipart uploads, image previews, ordering and gallery management.
-- [ ] 7F.3 — My Listings, status filters/actions, calendar blocking/unblocking and owner management.
-- [ ] Verify guest and authenticated flows through actual UI, preserve existing session/CSRF infrastructure, pass frontend regression/build and commit.
+### 7F.1 — Marketplace, detail and availability
 
-Use Antigravity in three focused tasks to limit token consumption; inspect existing project code first, reuse React/Tailwind/shadcn/UI and API/auth-client infrastructure, avoid mock data and new dependencies, and do not change backend contracts. No booking actions until Phase 8.
+- [x] Public /marketplace and /listings/:listingId pages with guest browsing, auth-aware navigation, cover cards, metadata, rating summary and image gallery; no private contact data.
+- [x] Search, category and college selection, price and date-range filters, sort options, URL-synchronized pagination, filter reset, abortable requests and load/empty/error states.
+- [x] Read-only month calendar using bounded requests and backend IST today; six contract states, overdue warning and distinct PAST/UNAVAILABLE colors.
+- [x] Added listing DTOs, API wrappers and money/calendar utilities; verified inclusive dates, leap years, IST midnight and API query/metadata handling.
+- [x] Identified hardcoded marketplace page limit and provided fix to use bounded URL page/limit, preserve selected limit on filter resets and refetch on limit changes. Final frontend verification reported complete.
+- [x] Live API and browser verification of discovery and availability, including manually seeded images and blocked dates; no backend contract change.
+
+### 7F.2 — Listing creation, editing and image management
+
+- [x] Protected /listings/new and /listings/:listingId/edit routes with existing authentication/onboarding guards, ownership and archived-listing UI restrictions; backend remains authoritative.
+- [x] Reusable metadata form; strict field bounds, decimal-string daily price (zero supported), nullable usage instructions and optional explicit relocation to the profile college.
+- [x] Authenticated multipart creation using data JSON and ordered images; local image validation (JPEG/PNG/WebP, 5 MiB, 1–5 files), previews with object URL revocation, removal, reordering and cover selection.
+- [x] Changed-field-only metadata PATCH; no request when unchanged. Gallery PUT uses retained image IDs and zero-based upload indexes, preserving existing images without reupload.
+- [x] Independent metadata and gallery saves, latest authoritative response, stale-gallery recovery, duplicate submission prevention and API error feedback.
+- [x] Added feature-local frontend write API tests; 61 frontend tests reported passing at this checkpoint.
+
+### 7F.3 — Owner listing management and availability controls
+
+- [x] Protected /my-listings route using GET /users/me/listings, URL-synchronized status filters, server-side pagination and owner navigation; archived listings remain read-only.
+- [x] Publish/resume, pause and permanent archive actions with confirmation, pending-rejection counts, commitment conflict feedback and authoritative list refresh.
+- [x] Reused AvailabilityCalendar within owner edit page for published/paused listings. Date inputs anchored to backend IST today; tomorrow minimum, 365-day horizon, 90-day inclusive maximum.
+- [x] Manual block PUT and unblock DELETE with query parameters and no body; display added/removed-day counts, pending-rejection feedback, no-op handling and authoritative calendar refresh. No optimistic scheduling writes.
+- [x] Preserved calendar precedence, especially BLOCKED versus UNAVAILABLE for paused listings; booking-driven RESERVED and PHYSICALLY_UNAVAILABLE UI workflows deferred to Phases 8 and 9.
+- [x] Added owner API and boundary tests. Frontend tests grouped by feature in tests/listings/; existing auth-client regression tests preserved.
+
+### Phase 7 final verification
+
+- [x] User reported completion of final manual verification and backend/frontend regression checks.
+- Frontend implementation report: 4 Vitest files, 77/77 tests passed; production build passed; Oxlint 0 errors and 13 non-blocking react(set-state-in-effect) warnings across fetch effects.
+- Backend: regression completion reported by developer; exact final test count and output not supplied.
+- Cloudinary real development smoke passed earlier; deterministic automated tests use external-service mocks.
+- No new dependencies in Phase 7F; no backend/schema/migration/API contract changes from the frontend work.
+- Commit and progress synchronization: final gate reported done; exact repository status and commit IDs not independently available. Keep this revision in local docs and project sources.
 
 ## Implemented API Surface through Phase 7
 
@@ -308,15 +337,15 @@ The finalized API_CONTRACTS.md remains authoritative. No changes to the canonica
 - Keep readiness migration requirements synchronized with future schema changes.
 - Preserve canonical custom migration SQL; never use db push for production.
 - Booking request/approval/rejection/cancellation, approval-vs-block concurrency, verification-code lifecycle, reviews and outbox delivery remain to be implemented and tested. Listing-side expiry/rejection outbox intents already exist.
-- Final marketplace frontend design, OpenAPI documentation, production least privilege, Docker packaging, CI/CD and deployment remain pending.
+- Final marketplace frontend design, cleanup of 13 reported non-blocking React effect lint warnings, OpenAPI documentation, production least privilege, Docker packaging, CI/CD and deployment remain pending.
 
-## Next Development Work — Day 5
+## Next Development Work — Phase 8
 
-1. Confirm the 7.8 final regression gate and test totals.
-2. Complete functional frontend tasks 7F.1–7F.3 and verify end-to-end listing workflows.
-3. Begin Phase 8 — Booking Engine and Concurrency Control: request, approval, rejection, cancellation, effective state reads, atomic calendar claims and outbox intents.
-4. Prioritize deterministic PostgreSQL race tests, especially overlapping approvals and approval versus manual block/pause.
-5. Continue feature-by-feature functional UI integration after Phases 8 and 9; polish the design in Phase 10.
+1. Begin booking foundation, validators, DTOs and read-only effective-state helpers; inspect and reuse listing locks, database clock, reconciliation, availability rules and outbox writes already implemented in Phase 7.
+2. Implement POST /bookings, GET /bookings and GET /bookings/:bookingId, including contact consent, immutable Decimal price snapshots, generated total, pending deadlines, participant authorization and privacy-safe read projections.
+3. Implement lender approval/rejection and participant cancellation exactly as API_CONTRACTS.md section 8 defines. Preserve lock-first fresh reads, exclusive reservation claims, overlapping pending rejection, contact clearing and atomic outbox intents.
+4. Test real PostgreSQL concurrency: competing overlapping and non-overlapping approvals, same-borrower overlapping requests, approval versus block/pause/archive, deadline and contact races, rollback and retry/no-op outcomes.
+5. Build the essential booking frontend after backend verification. Handover, return and verification codes remain Phase 9; worker delivery, reminders and reviews remain Phase 11. Keep final frontend polishing in Phase 10.
 
 Keep implementations concise, readable and interview-ready. Reuse existing infrastructure and avoid unnecessary refactoring or dependencies. Do not sacrifice security, database constraints or concurrency correctness for shorter code.
 
@@ -328,3 +357,4 @@ Keep implementations concise, readable and interview-ready. Reuse existing infra
 - API_CONTRACTS.md v1.0
 
 Update this tracker after each implementation step. Keep finalized technical decisions version-controlled and synchronize major phase checkpoints with project sources.
+
