@@ -74,6 +74,10 @@ import {
     getPageResult,
 } from "../../utils/pagination.js";
 
+import {
+    isNamedUniqueConstraintError,
+} from "../../utils/database-error.js";
+
 // ====================
 // Error helpers
 // ====================
@@ -878,6 +882,52 @@ export async function approveBooking(
                 lenderId,
                 clock,
                 false
+            )
+        );
+        }).catch(async (error: unknown) => {
+
+        if (
+            !isNamedUniqueConstraintError(
+                error,
+                "calendar_claims_pk"
+            )
+        ) {
+            throw error;
+        }
+
+        // Original transaction has already rolled back.
+        // Persist reconciliation separately, without
+        // retrying the approval.
+
+        await runListingTransaction(async tx => {
+            if (!await lockListing(tx, listingId)) {
+                return;
+            }
+
+            const listing = await findBookingListing(
+                tx,
+                listingId
+            );
+
+            if (!listing) {
+                return;
+            }
+
+            const clock = await readDatabaseClock(tx);
+
+            await reconcileListingBookings(
+                tx,
+                listingId,
+                listing.ownerId,
+                clock
+            );
+        });
+
+        return failure(
+            new AppError(
+                409,
+                "BOOKING_CONFLICT",
+                "Requested dates are no longer available"
             )
         );
     });

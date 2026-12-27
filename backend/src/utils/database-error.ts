@@ -62,3 +62,28 @@ export function isTemporaryDatabaseError(
             TEMPORARY_POSTGRES_CODES.has(value)
     );
 }
+
+export function isNamedUniqueConstraintError(
+    error: unknown,
+    indexName: string,
+): boolean {
+    const record = asRecord(error);
+    const meta = asRecord(record?.meta);
+
+    const adapterError = asRecord(
+        meta?.driverAdapterError
+    );
+
+    const cause = asRecord(adapterError?.cause);
+    const constraint = asRecord(cause?.constraint);
+
+    return (
+        (
+            record?.code === "P2010" ||
+            record?.code === "P2002"
+        ) &&
+        cause?.originalCode === "23505" &&
+        cause?.kind === "UniqueConstraintViolation" &&
+        constraint?.index === indexName
+    );
+}
