@@ -45,10 +45,13 @@ import {
     findParticipantBookingIdentity,
     insertReservationClaims,
     confirmPendingBooking,
+    closeBookingRecord,
+    releaseBookingReservations,
 } from "./booking.repository.js";
 
 import {
     calculatePendingExpiry,
+    getBookingRole
 } from "./booking.utils.js";
 
 import {
@@ -62,7 +65,9 @@ import type {
     ContactMethod,
     SharedContact,
     BookingsQuery,
-    ApproveBookingInput
+    ApproveBookingInput,
+    RejectBookingInput,
+    CancelBookingInput,
 } from "./booking.types.js";
 
 import {
@@ -878,4 +883,338 @@ export async function approveBooking(
     });
 
     return unwrap(outcome);
+}
+
+// ====================
+// Shared close command
+// ====================
+
+async function closeBooking(
+    userId: string,
+    bookingId: string,
+    action: "reject" | "cancel",
+    reason?: string,
+): Promise<BookingDetailDto> {
+
+    const identity =
+        await findParticipantBookingIdentity(
+            prisma,
+            userId,
+            bookingId
+        );
+
+    if (!identity) {
+        throw new AppError(
+            404,
+            "NOT_FOUND",
+            "Booking not found"
+        );
+    }
+
+    if (
+        action === "reject" &&
+        identity.listing.ownerId !== userId
+    ) {
+        throw new AppError(
+            403,
+            "FORBIDDEN",
+            "Only the lender can reject this booking"
+        );
+    }
+
+    const { listingId } = identity;
+
+    const outcome = await runListingTransaction<
+        MutationOutcome<BookingDetailDto>
+    >(async tx => {
+
+        // 1. Acquire the listing lock.
+
+        if (!await lockListing(tx, listingId)) {
+            return failure(listingNotFound());
+        }
+
+        const listing = await findBookingListing(
+            tx,
+            listingId
+        );
+
+        if (!listing) {
+            return failure(listingNotFound());
+        }
+
+        // 2. Reconcile stale booking states.
+
+        const clock = await readDatabaseClock(tx);
+
+        await reconcileListingBookings(
+            tx,
+            listingId,
+            listing.ownerId,
+            clock
+        );
+
+        // 3. Read authoritative booking state.
+
+        const booking =
+            await findParticipantBookingDetail(
+                tx,
+                userId,
+                bookingId
+            );
+
+        if (!booking) {
+            return failure(
+                new AppError(
+                    404,
+                    "NOT_FOUND",
+                    "Booking not found"
+                )
+            );
+        }
+
+        const role = getBookingRole(
+            userId,
+            booking.listing.owner.id,
+            booking.borrower.id
+        );
+
+        if (
+            action === "reject" &&
+            role !== "LENDER"
+        ) {
+            return failure(
+                new AppError(
+                    403,
+                    "FORBIDDEN",
+                    "Only the lender can reject this booking"
+                )
+            );
+        }
+
+        // 4. Expiry and idempotency.
+
+        if (booking.status === "EXPIRED") {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_EXPIRED",
+                    "Booking has expired"
+                )
+            );
+        }
+
+        const repeatedRejection =
+            action === "reject" &&
+            booking.status === "REJECTED" &&
+            booking.closedReason === "MANUAL_REJECTION";
+
+        const repeatedCancellation =
+            action === "cancel" &&
+            booking.status === "CANCELLED" &&
+            booking.cancelledById === userId;
+
+        if (repeatedRejection || repeatedCancellation) {
+            return success(
+                mapBookingDetail(
+                    booking,
+                    userId,
+                    clock,
+                    false
+                )
+            );
+        }
+
+        // 5. Validate state and actor.
+
+        if (
+            booking.status !== "PENDING" &&
+            booking.status !== "CONFIRMED"
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "INVALID_STATE",
+                    "Booking cannot be closed",
+                    { status: booking.status }
+                )
+            );
+        }
+
+        if (
+            action === "reject" &&
+            booking.status !== "PENDING"
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "INVALID_STATE",
+                    "Only pending bookings can be rejected"
+                )
+            );
+        }
+
+        if (
+            action === "cancel" &&
+            booking.status === "PENDING" &&
+            role !== "BORROWER"
+        ) {
+            return failure(
+                new AppError(
+                    403,
+                    "FORBIDDEN",
+                    "Lenders must reject pending bookings"
+                )
+            );
+        }
+
+        const wasConfirmed =
+            booking.status === "CONFIRMED";
+
+        if (
+            wasConfirmed &&
+            action === "cancel" &&
+            !reason?.trim()
+        ) {
+            return failure(
+                new AppError(
+                    400,
+                    "VALIDATION_ERROR",
+                    "Cancellation reason is required"
+                )
+            );
+        }
+
+        // 6. Transition state and clear contacts.
+
+        const updated = await closeBookingRecord(
+            tx,
+            {
+                bookingId,
+                expectedStatus: booking.status,
+                action,
+                actorId: userId,
+                reason,
+                now: clock.now,
+            }
+        );
+
+        if (updated.count !== 1) {
+            throw new Error(
+                "Booking closure state mismatch"
+            );
+        }
+
+        // 7. Release confirmed reservation claims.
+
+        if (wasConfirmed) {
+            const released =
+                await releaseBookingReservations(
+                    tx,
+                    listingId,
+                    bookingId
+                );
+
+            const expectedDays = inclusiveDays(
+                formatDateOnly(booking.startDate),
+                formatDateOnly(booking.endDate)
+            );
+
+            if (released.count !== expectedDays) {
+                throw new Error(
+                    "Reservation release count mismatch"
+                );
+            }
+        }
+
+        // 8. Insert notification intent.
+
+        if (action === "reject") {
+            await insertBookingNotification(
+                tx,
+                {
+                    bookingId,
+                    recipientId: booking.borrower.id,
+                    eventType: "BOOKING_REJECTED",
+                    now: clock.now,
+                }
+            );
+        } else if (wasConfirmed) {
+            const recipientId = role === "LENDER"
+                ? booking.borrower.id
+                : booking.listing.owner.id;
+
+            await insertBookingNotification(
+                tx,
+                {
+                    bookingId,
+                    recipientId,
+                    eventType: "BOOKING_CANCELLED",
+                    now: clock.now,
+                }
+            );
+        }
+
+        // Pending cancellations require no email intent.
+
+        // 9. Return fresh result.
+
+        const closed =
+            await findParticipantBookingDetail(
+                tx,
+                userId,
+                bookingId
+            );
+
+        if (!closed) {
+            throw new Error(
+                "Closed booking not found"
+            );
+        }
+
+        return success(
+            mapBookingDetail(
+                closed,
+                userId,
+                clock,
+                false
+            )
+        );
+    });
+
+    return unwrap(outcome);
+}
+
+// ====================
+// Reject booking
+// ====================
+
+export function rejectBooking(
+    userId: string,
+    bookingId: string,
+    input: RejectBookingInput,
+) {
+    return closeBooking(
+        userId,
+        bookingId,
+        "reject",
+        input.reason
+    );
+}
+
+// ====================
+// Cancel booking
+// ====================
+
+export function cancelBooking(
+    userId: string,
+    bookingId: string,
+    input: CancelBookingInput,
+) {
+    return closeBooking(
+        userId,
+        bookingId,
+        "cancel",
+        input.reason
+    );
 }

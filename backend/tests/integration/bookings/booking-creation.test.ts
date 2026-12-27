@@ -15,7 +15,9 @@ import {
     createBooking,
     getBookings,
     getBookingDetail,
-    approveBooking
+    approveBooking,
+    rejectBooking,
+    cancelBooking,
 } from "../../../src/modules/bookings/booking.service.js";
 
 import {
@@ -1334,5 +1336,359 @@ describe("Booking approval", () => {
         expect(expired.status).toBe("EXPIRED");
         expect(expired.closedReason).toBe("PENDING_EXPIRED");
         expect(expired.borrowerContactEmail).toBeNull();
+    });
+});
+
+describe("Booking rejection and cancellation", () => {
+
+    it("rejects pending booking idempotently and clears contacts", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const rejected = await rejectBooking(
+            ownerId,
+            booking.id,
+            {
+                reason: "Item is unavailable",
+            }
+        );
+
+        expect(rejected).toMatchObject({
+            status: "REJECTED",
+            closedReason: "MANUAL_REJECTION",
+            reasonDetail: "Item is unavailable",
+            otherPartyContact: null,
+            allowedActions: [],
+        });
+
+        const repeated = await rejectBooking(
+            ownerId,
+            booking.id,
+            {
+                reason: "Different reason",
+            }
+        );
+
+        expect(repeated).toEqual(rejected);
+
+        const persisted =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: booking.id,
+                },
+            });
+
+        expect(persisted.borrowerContactEmail).toBeNull();
+        expect(persisted.borrowerContactPhone).toBeNull();
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    eventType: "BOOKING_REJECTED",
+                },
+            })
+        ).toBe(1);
+    });
+
+    it("prevents borrower from rejecting bookings", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await expect(
+            rejectBooking(
+                borrowerId,
+                booking.id,
+                {}
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            code: "FORBIDDEN",
+        });
+    });
+
+    it("allows borrower to cancel pending booking without reason", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const cancelled = await cancelBooking(
+            borrowerId,
+            booking.id,
+            {}
+        );
+
+        expect(cancelled).toMatchObject({
+            status: "CANCELLED",
+            closedReason: "CANCELLED",
+            cancelledBy: borrowerId,
+            reasonDetail: null,
+            otherPartyContact: null,
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: booking.id,
+                },
+            })
+        ).toBe(0);
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    eventType: "BOOKING_CANCELLED",
+                },
+            })
+        ).toBe(0);
+    });
+
+    it("prevents lender from cancelling pending bookings", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await expect(
+            cancelBooking(
+                ownerId,
+                booking.id,
+                {}
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            code: "FORBIDDEN",
+        });
+    });
+
+    it("requires reason for confirmed cancellation", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await approveBooking(
+            ownerId,
+            booking.id,
+            {
+                contactMethods: ["EMAIL"],
+            }
+        );
+
+        await expect(
+            cancelBooking(
+                borrowerId,
+                booking.id,
+                {}
+            )
+        ).rejects.toMatchObject({
+            statusCode: 400,
+            code: "VALIDATION_ERROR",
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: booking.id,
+                },
+            })
+        ).toBe(3);
+    });
+
+    it("releases reservations without resurrecting rejected requests", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        const competing = await createBooking(
+            otherBorrowerId,
+            bookingInput()
+        );
+
+        await approveBooking(
+            ownerId,
+            booking.id,
+            {
+                contactMethods: ["EMAIL"],
+            }
+        );
+
+        const cancelled = await cancelBooking(
+            borrowerId,
+            booking.id,
+            {
+                reason: "Obtained elsewhere",
+            }
+        );
+
+        expect(cancelled).toMatchObject({
+            status: "CANCELLED",
+            cancelledBy: borrowerId,
+            otherPartyContact: null,
+            allowedActions: [],
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    listingId,
+                },
+            })
+        ).toBe(0);
+
+        const persisted =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: booking.id,
+                },
+            });
+
+        expect(persisted.borrowerContactEmail).toBeNull();
+        expect(persisted.borrowerContactPhone).toBeNull();
+        expect(persisted.lenderContactEmail).toBeNull();
+        expect(persisted.lenderContactPhone).toBeNull();
+
+        const previouslyRejected =
+            await prisma.booking.findUniqueOrThrow({
+                where: {
+                    id: competing.id,
+                },
+            });
+
+        expect(previouslyRejected.status).toBe("REJECTED");
+
+        const repeated = await cancelBooking(
+            borrowerId,
+            booking.id,
+            {}
+        );
+
+        expect(repeated).toEqual(cancelled);
+
+        await expect(
+            cancelBooking(
+                ownerId,
+                booking.id,
+                {
+                    reason: "Another reason",
+                }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "INVALID_STATE",
+        });
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    eventType: "BOOKING_CANCELLED",
+                    recipientId: ownerId,
+                },
+            })
+        ).toBe(1);
+
+        // Released dates can be requested again.
+
+        const newRequest = await createBooking(
+            otherBorrowerId,
+            bookingInput()
+        );
+
+        expect(newRequest.status).toBe("PENDING");
+    });
+
+    it("allows lender to cancel confirmed booking", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput()
+        );
+
+        await approveBooking(
+            ownerId,
+            booking.id,
+            {
+                contactMethods: ["EMAIL"],
+            }
+        );
+
+        const cancelled = await cancelBooking(
+            ownerId,
+            booking.id,
+            {
+                reason: "Item damaged",
+            }
+        );
+
+        expect(cancelled.status).toBe("CANCELLED");
+        expect(cancelled.cancelledBy).toBe(ownerId);
+
+        expect(
+            await prisma.notificationOutbox.count({
+                where: {
+                    bookingId: booking.id,
+                    recipientId: borrowerId,
+                    eventType: "BOOKING_CANCELLED",
+                },
+            })
+        ).toBe(1);
+    });
+
+    it("prevents cancellation of active rentals", async () => {
+        const booking = await createBooking(
+            borrowerId,
+            bookingInput(0, 0)
+        );
+
+        await approveBooking(
+            ownerId,
+            booking.id,
+            {
+                contactMethods: ["EMAIL"],
+            }
+        );
+
+        const clock = await readDatabaseClock(prisma);
+
+        // Fixture simulating completed handover.
+        // Actual handover implementation belongs to Phase 9.
+
+        await prisma.booking.update({
+            where: {
+                id: booking.id,
+            },
+            data: {
+                status: "ACTIVE",
+                actualHandoverAt: clock.now,
+            },
+        });
+
+        await expect(
+            cancelBooking(
+                borrowerId,
+                booking.id,
+                {
+                    reason: "Emergency",
+                }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "INVALID_STATE",
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: {
+                    bookingId: booking.id,
+                },
+            })
+        ).toBe(1);
     });
 });

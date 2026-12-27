@@ -15,14 +15,18 @@ import {
     createBookingSchema,
     bookingsQuerySchema,
     bookingParamsSchema,
-    approveBookingSchema
+    approveBookingSchema,
+    rejectBookingSchema,
+    cancelBookingSchema,
 } from "./booking.validators.js";
 
 import {
     createBooking,
     getBookings,
     getBookingDetail,
-    approveBooking
+    approveBooking,
+    rejectBooking,
+    cancelBooking,
 } from "./booking.service.js";
 
 // ====================
@@ -132,6 +136,74 @@ export async function approveBookingController(
     );
 
     const booking = await approveBooking(
+        userId,
+        bookingId,
+        input
+    );
+
+    res.status(200).json({
+        success: true,
+        data: booking,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/reject
+// ====================
+
+export async function rejectBookingController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const input = validateInput(
+        rejectBookingSchema,
+        req.body,
+        "body"
+    );
+
+    const booking = await rejectBooking(
+        userId,
+        bookingId,
+        input
+    );
+
+    res.status(200).json({
+        success: true,
+        data: booking,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/cancel
+// ====================
+
+export async function cancelBookingController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const input = validateInput(
+        cancelBookingSchema,
+        req.body,
+        "body"
+    );
+
+    const booking = await cancelBooking(
         userId,
         bookingId,
         input

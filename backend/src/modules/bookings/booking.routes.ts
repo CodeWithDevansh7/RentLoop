@@ -29,7 +29,9 @@ import {
     createBookingController,
     getBookingsController,
     getBookingDetailController,
-    approveBookingController
+    approveBookingController,
+    rejectBookingController,
+    cancelBookingController,
 } from "./booking.controller.js";
 
 const router = Router();
@@ -106,6 +108,38 @@ router.post(
     parseJsonBody,
 
     approveBookingController
+);
+
+router.post(
+    "/:bookingId/reject",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    rejectBookingController
+);
+
+router.post(
+    "/:bookingId/cancel",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    cancelBookingController
 );
 
 export default router;

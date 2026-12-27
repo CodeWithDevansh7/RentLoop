@@ -436,3 +436,73 @@ export function confirmPendingBooking(
         },
     });
 }
+
+// ====================
+// Close a booking
+// ====================
+
+interface CloseBookingRecordInput {
+    bookingId: string;
+    expectedStatus: "PENDING" | "CONFIRMED";
+
+    action: "reject" | "cancel";
+    actorId: string;
+
+    reason?: string | undefined;
+
+    now: Date;
+}
+
+export function closeBookingRecord(
+    tx: Prisma.TransactionClient,
+    input: CloseBookingRecordInput,
+) {
+    return tx.booking.updateMany({
+        where: {
+            id: input.bookingId,
+            status: input.expectedStatus,
+        },
+
+        data: {
+            status: input.action === "reject"
+                ? "REJECTED"
+                : "CANCELLED",
+
+            closedReason: input.action === "reject"
+                ? "MANUAL_REJECTION"
+                : "CANCELLED",
+
+            reasonDetail: input.reason ?? null,
+
+            cancelledById: input.action === "cancel"
+                ? input.actorId
+                : null,
+
+            closedAt: input.now,
+            updatedAt: input.now,
+
+            borrowerContactEmail: null,
+            borrowerContactPhone: null,
+            lenderContactEmail: null,
+            lenderContactPhone: null,
+        },
+    });
+}
+
+// ====================
+// Release reservations
+// ====================
+
+export function releaseBookingReservations(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    bookingId: string,
+) {
+    return tx.calendarClaim.deleteMany({
+        where: {
+            listingId,
+            bookingId,
+            claimType: "RESERVATION",
+        },
+    });
+}
