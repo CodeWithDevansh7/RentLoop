@@ -28,12 +28,21 @@ export function AppHeader() {
                         {state.status === "authenticated" && (
                             <>
                                 {state.user.onboarded && (
-                                    <Link
-                                        to="/listings/new"
-                                        className="text-muted-foreground hover:text-foreground"
-                                    >
-                                        Create Listing
-                                    </Link>
+                                    <>
+                                        <Link
+                                            to="/my-listings"
+                                            className="text-muted-foreground hover:text-foreground"
+                                        >
+                                            My Listings
+                                        </Link>
+
+                                        <Link
+                                            to="/listings/new"
+                                            className="text-muted-foreground hover:text-foreground"
+                                        >
+                                            Create Listing
+                                        </Link>
+                                    </>
                                 )}
 
                                 <Link

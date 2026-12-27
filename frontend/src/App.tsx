@@ -24,6 +24,7 @@ import MarketplacePage from "./pages/marketplace-page";
 import ListingDetailPage from "./pages/listing-detail-page";
 import CreateListingPage from "./pages/create-listing-page";
 import EditListingPage from "./pages/edit-listing-page";
+import MyListingsPage from "./pages/my-listings-page";
 
 export default function App() {
     return (
@@ -75,6 +76,10 @@ export default function App() {
                                 <Route
                                     path="/listings/:listingId/edit"
                                     element={<EditListingPage />}
+                                />
+                                <Route
+                                    path="/my-listings"
+                                    element={<MyListingsPage />}
                                 />
                             </Route>
                         </Route>

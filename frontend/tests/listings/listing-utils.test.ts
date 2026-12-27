@@ -17,6 +17,8 @@ import {
     getMonthRange,
     shiftMonth,
     getMonthGridCells,
+    addDaysToIsoDate,
+    validateBlockDateRange,
 } from "../../src/features/listings/listing-utils";
 
 describe("Listing display utilities", () => {
@@ -170,5 +172,65 @@ describe("Listing calendar utilities", () => {
         expect(cells[4]).toBe("2024-02-01");
         expect(cells.at(-1)).toBe("2024-02-29");
         expect(cells).toHaveLength(33);
+    });
+
+    it("adds calendar days across month and year boundaries", () => {
+        expect(addDaysToIsoDate("2026-12-31", 1)).toBe("2027-01-01");
+        expect(addDaysToIsoDate("2024-02-28", 1)).toBe("2024-02-29");
+        expect(addDaysToIsoDate("2026-12-27", 365)).toBe("2027-12-27");
+    });
+
+    describe("Owner block date range validation", () => {
+        const TODAY = "2026-12-27";
+
+        it("accepts tomorrow as a single-day range", () => {
+            expect(
+                validateBlockDateRange("2026-12-28", "2026-12-28", TODAY)
+            ).toBeNull();
+        });
+
+        it("rejects today or past dates", () => {
+            expect(
+                validateBlockDateRange(TODAY, "2026-12-28", TODAY)
+            ).toContain("tomorrow");
+
+            expect(
+                validateBlockDateRange("2026-12-26", "2026-12-28", TODAY)
+            ).toContain("tomorrow");
+        });
+
+        it("rejects missing or invalid calendar dates", () => {
+            expect(validateBlockDateRange("", "2026-12-28", TODAY)).toContain(
+                "required"
+            );
+            expect(
+                validateBlockDateRange("2026-02-29", "2026-03-01", TODAY)
+            ).toContain("valid");
+        });
+
+        it("rejects end date preceding start date", () => {
+            expect(
+                validateBlockDateRange("2026-12-30", "2026-12-29", TODAY)
+            ).toContain("precede");
+        });
+
+        it("enforces the 90-day inclusive maximum", () => {
+            const start = "2026-12-28";
+            const day90 = addDaysToIsoDate(start, 89);
+            const day91 = addDaysToIsoDate(start, 90);
+
+            expect(validateBlockDateRange(start, day90, TODAY)).toBeNull();
+            expect(validateBlockDateRange(start, day91, TODAY)).toContain("90");
+        });
+
+        it("enforces the 365-day horizon from today", () => {
+            const day365 = addDaysToIsoDate(TODAY, 365);
+            const day366 = addDaysToIsoDate(TODAY, 366);
+
+            expect(validateBlockDateRange(day365, day365, TODAY)).toBeNull();
+            expect(validateBlockDateRange(day365, day366, TODAY)).toContain(
+                "365"
+            );
+        });
     });
 });

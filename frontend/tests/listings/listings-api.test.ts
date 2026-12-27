@@ -13,8 +13,13 @@ import {
     getListings,
     getListingDetail,
     getListingAvailability,
+    getMyListings,
+    updateListingStatus,
+    blockListingDates,
+    unblockListingDates,
 } from "../../src/features/listings/listings-api";
 
+const CSRF = `${"a".repeat(43)}.${"b".repeat(43)}`;
 const LISTING_ID = "550e8400-e29b-41d4-a716-446655440000";
 const COLLEGE_ID = "550e8400-e29b-41d4-a716-446655440001";
 
@@ -297,6 +302,186 @@ describe("Listings API client", () => {
             status: 401,
             code: "ACCESS_TOKEN_EXPIRED",
         });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("Owner listing management and availability API", () => {
+    beforeEach(() => {
+        fetchMock.mockReset();
+        vi.stubGlobal("document", {
+            cookie: `rl_csrf=${CSRF}`,
+        });
+        vi.stubGlobal("navigator", {});
+        vi.stubGlobal("fetch", fetchMock);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("retrieves authenticated owner listings with status filter and pagination", async () => {
+        const response = {
+            success: true,
+            data: [],
+            meta: {
+                page: 2,
+                limit: 10,
+                hasNext: true,
+            },
+        };
+
+        fetchMock.mockResolvedValueOnce(Response.json(response));
+
+        const result = await getMyListings({
+            status: "PAUSED",
+            page: 2,
+            limit: 10,
+        });
+
+        const url = requestUrl();
+        expect(url.pathname).toBe("/api/v1/users/me/listings");
+        expect(url.searchParams.get("status")).toBe("PAUSED");
+        expect(url.searchParams.get("page")).toBe("2");
+        expect(url.searchParams.get("limit")).toBe("10");
+        expect(fetchMock.mock.calls[0][1]?.credentials).toBe("same-origin");
+        expect(result).toEqual(response);
+    });
+
+    it("retrieves all owner listings without status param when omitted", async () => {
+        fetchMock.mockResolvedValueOnce(
+            Response.json({
+                success: true,
+                data: [],
+                meta: { page: 1, limit: 20, hasNext: false },
+            })
+        );
+
+        await getMyListings();
+
+        expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/users/me/listings");
+    });
+
+    it("sends PATCH status request with CSRF header and returns rejectedPendingCount", async () => {
+        const responseData = {
+            listing: { id: LISTING_ID, status: "PAUSED" },
+            rejectedPendingCount: 3,
+        };
+
+        fetchMock.mockResolvedValueOnce(
+            Response.json({
+                success: true,
+                data: responseData,
+            })
+        );
+
+        const result = await updateListingStatus(LISTING_ID, "PAUSED");
+
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe(`/api/v1/listings/${LISTING_ID}/status`);
+        expect(options?.method).toBe("PATCH");
+        expect(JSON.parse(String(options?.body))).toEqual({ status: "PAUSED" });
+
+        const headers = new Headers(options?.headers);
+        expect(headers.get("Content-Type")).toBe("application/json");
+        expect(headers.get("X-CSRF-Token")).toBe(CSRF);
+
+        expect(result.data).toEqual(responseData);
+    });
+
+    it("sends PUT manual block request with JSON date range", async () => {
+        const responseData = {
+            listingId: LISTING_ID,
+            startDate: "2026-12-28",
+            endDate: "2026-12-30",
+            addedDays: 3,
+            rejectedPendingCount: 1,
+        };
+
+        fetchMock.mockResolvedValueOnce(
+            Response.json({
+                success: true,
+                data: responseData,
+            })
+        );
+
+        const result = await blockListingDates(
+            LISTING_ID,
+            "2026-12-28",
+            "2026-12-30"
+        );
+
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe(`/api/v1/listings/${LISTING_ID}/blocks`);
+        expect(options?.method).toBe("PUT");
+        expect(JSON.parse(String(options?.body))).toEqual({
+            startDate: "2026-12-28",
+            endDate: "2026-12-30",
+        });
+
+        const headers = new Headers(options?.headers);
+        expect(headers.get("Content-Type")).toBe("application/json");
+        expect(headers.get("X-CSRF-Token")).toBe(CSRF);
+
+        expect(result.data).toEqual(responseData);
+    });
+
+    it("sends DELETE unblock request with query parameters and no body", async () => {
+        const responseData = {
+            listingId: LISTING_ID,
+            startDate: "2026-12-28",
+            endDate: "2026-12-30",
+            removedDays: 2,
+        };
+
+        fetchMock.mockResolvedValueOnce(
+            Response.json({
+                success: true,
+                data: responseData,
+            })
+        );
+
+        const result = await unblockListingDates(
+            LISTING_ID,
+            "2026-12-28",
+            "2026-12-30"
+        );
+
+        const url = requestUrl();
+        const options = fetchMock.mock.calls[0][1];
+
+        expect(url.pathname).toBe(`/api/v1/listings/${LISTING_ID}/blocks`);
+        expect(url.searchParams.get("startDate")).toBe("2026-12-28");
+        expect(url.searchParams.get("endDate")).toBe("2026-12-30");
+        expect(options?.method).toBe("DELETE");
+        expect(options?.body).toBeUndefined();
+
+        const headers = new Headers(options?.headers);
+        expect(headers.get("X-CSRF-Token")).toBe(CSRF);
+
+        expect(result.data).toEqual(responseData);
+    });
+
+    it.each([
+        [409, "BOOKING_CONFLICT"],
+        [409, "COMMITMENT_EXISTS"],
+        [409, "INVALID_STATE"],
+        [503, "TEMPORARILY_UNAVAILABLE"],
+    ])("propagates %i %s error on owner mutation", async (status, code) => {
+        fetchMock.mockResolvedValueOnce(
+            Response.json(
+                {
+                    success: false,
+                    error: { code, message: code },
+                },
+                { status }
+            )
+        );
+
+        await expect(
+            blockListingDates(LISTING_ID, "2026-12-28", "2026-12-29")
+        ).rejects.toMatchObject({ status, code });
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });

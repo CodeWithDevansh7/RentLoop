@@ -8,6 +8,7 @@ import { ApiError } from "@/features/auth/auth-client";
 import { useAuth } from "@/features/auth/use-auth";
 import { ListingGalleryEditor } from "@/features/listings/components/listing-gallery-editor";
 import { ListingMetadataForm } from "@/features/listings/components/listing-metadata-form";
+import { OwnerAvailabilityManager } from "@/features/listings/components/owner-availability-manager";
 import {
     buildGalleryReplacementPayload,
     computeListingMetadataPatch,
@@ -468,6 +469,9 @@ export default function EditListingPage() {
                                 )}
                             </div>
                         </section>
+
+                        {/* Owner availability management section */}
+                        <OwnerAvailabilityManager listingId={listing.id} />
                     </div>
                 )}
             </main>

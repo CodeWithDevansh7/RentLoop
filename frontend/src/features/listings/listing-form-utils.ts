@@ -160,6 +160,10 @@ export function formatListingApiError(
             return error.message || "This listing cannot be edited in its current state.";
         case "COMMITMENT_EXISTS":
             return error.message || "This change is blocked because the listing has confirmed or active bookings.";
+        case "BOOKING_CONFLICT":
+            return error.message || "Some requested dates overlap an existing reservation.";
+        case "NOT_FOUND":
+            return error.message || "Listing not found.";
         case "IMAGE_SET_CHANGED":
             return "The listing gallery changed in another session. Reload the current gallery before retrying.";
         case "PAYLOAD_TOO_LARGE":
@@ -168,6 +172,8 @@ export function formatListingApiError(
             return "Only JPEG, PNG, and WebP images are supported.";
         case "EXTERNAL_SERVICE_ERROR":
             return "Image upload service failed. Please try again.";
+        case "TEMPORARILY_UNAVAILABLE":
+            return error.message || "The service is temporarily unavailable. Refresh and try again.";
         default:
             return error.message || fallback;
     }

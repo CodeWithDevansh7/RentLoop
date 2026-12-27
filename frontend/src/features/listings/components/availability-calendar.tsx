@@ -67,11 +67,15 @@ const LEGEND_ORDER: CalendarDayState[] = [
 export interface AvailabilityCalendarProps {
     listingId: string;
     title?: string;
+    refreshKey?: number;
+    onTodayLoaded?: (today: string) => void;
 }
 
 export function AvailabilityCalendar({
     listingId,
     title = "Availability calendar",
+    refreshKey = 0,
+    onTodayLoaded,
 }: AvailabilityCalendarProps) {
     const initialMonth = useMemo(() => {
         const { year, month } = parseIsoDateParts(getIstToday());
@@ -102,6 +106,7 @@ export function AvailabilityCalendar({
                 }
 
                 setData(result.data);
+                onTodayLoaded?.(result.data.today);
 
                 // Ensure initial view matches backend-provided IST today if browser clock differed.
                 if (!hasSyncedToday.current) {
@@ -138,7 +143,7 @@ export function AvailabilityCalendar({
             });
 
         return () => controller.abort();
-    }, [listingId, view.year, view.month, reloadToken]);
+    }, [listingId, view.year, view.month, reloadToken, refreshKey, onTodayLoaded]);
 
     const dayStateMap = useMemo(() => {
         const map = new Map<string, CalendarDayState>();

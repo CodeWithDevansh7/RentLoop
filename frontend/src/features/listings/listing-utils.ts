@@ -189,3 +189,62 @@ export function getMonthGridCells(
 
     return cells;
 }
+
+/**
+ * Adds a signed integer number of calendar days to a YYYY-MM-DD date using UTC math
+ * to avoid browser-timezone shifts.
+ */
+export function addDaysToIsoDate(date: string, days: number): string {
+    const timestamp = Date.parse(`${date}T00:00:00.000Z`);
+    const result = new Date(timestamp + days * MS_PER_DAY);
+
+    return result.toISOString().slice(0, 10);
+}
+
+/**
+ * Validates a manual owner block/unblock range against the backend rules:
+ * - Both dates required and valid Gregorian YYYY-MM-DD
+ * - endDate >= startDate
+ * - startDate >= tomorrow (IST)
+ * - endDate <= today + 365 days (IST)
+ * - Inclusive length 1..90 days
+ */
+export function validateBlockDateRange(
+    startDate: string,
+    endDate: string,
+    today: string
+): string | null {
+    if (!startDate || !endDate) {
+        return "Both start date and end date are required.";
+    }
+
+    if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate)) {
+        return "Please enter valid YYYY-MM-DD calendar dates.";
+    }
+
+    if (!isValidIsoDate(today)) {
+        return "Unable to determine the current IST date.";
+    }
+
+    if (endDate < startDate) {
+        return "End date cannot precede start date.";
+    }
+
+    const earliest = addDaysToIsoDate(today, 1);
+    const latest = addDaysToIsoDate(today, 365);
+
+    if (startDate < earliest) {
+        return `Earliest permitted date is tomorrow (${earliest}).`;
+    }
+
+    if (endDate > latest) {
+        return `Latest permitted date is ${latest} (365 days from today).`;
+    }
+
+    const duration = inclusiveDays(startDate, endDate);
+    if (duration < 1 || duration > 90) {
+        return "Date range must be between 1 and 90 inclusive days.";
+    }
+
+    return null;
+}

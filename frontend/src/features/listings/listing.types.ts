@@ -128,3 +128,29 @@ export type GalleryEditorItem =
         file: File;
         previewUrl: string;
     };
+
+export interface MyListingsParams {
+    status?: ListingStatus;
+    page?: number;
+    limit?: number;
+}
+
+export interface UpdateListingStatusResult {
+    listing: ListingDetail;
+    rejectedPendingCount: number;
+}
+
+export interface BlockDatesResult {
+    listingId: string;
+    startDate: string;
+    endDate: string;
+    addedDays: number;
+    rejectedPendingCount: number;
+}
+
+export interface UnblockDatesResult {
+    listingId: string;
+    startDate: string;
+    endDate: string;
+    removedDays: number;
+}

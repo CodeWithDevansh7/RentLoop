@@ -2,6 +2,7 @@ import { apiRequest, publicRequest } from "../auth/auth-client";
 import type { ApiSuccess } from "../auth/auth.types";
 
 import type {
+    BlockDatesResult,
     BrowseListingsParams,
     Category,
     College,
@@ -9,8 +10,12 @@ import type {
     ListingAvailability,
     ListingDetail,
     ListingFieldsInput,
+    ListingStatus,
     ListingSummary,
+    MyListingsParams,
+    UnblockDatesResult,
     UpdateListingInput,
+    UpdateListingStatusResult,
 } from "./listing.types";
 
 export function getCategories(
@@ -155,6 +160,75 @@ export function replaceListingImages(
         {
             method: "PUT",
             body: buildReplaceListingImagesFormData(order, files),
+            signal,
+        }
+    );
+}
+
+export function getMyListings(
+    params: MyListingsParams = {},
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingSummary[]>> {
+    const search = new URLSearchParams();
+
+    if (params.status) search.set("status", params.status);
+    if (params.page) search.set("page", String(params.page));
+    if (params.limit) search.set("limit", String(params.limit));
+
+    const query = search.toString();
+
+    return apiRequest<ListingSummary[]>(
+        query ? `/users/me/listings?${query}` : "/users/me/listings",
+        { signal }
+    );
+}
+
+export function updateListingStatus(
+    listingId: string,
+    status: ListingStatus,
+    signal?: AbortSignal
+): Promise<ApiSuccess<UpdateListingStatusResult>> {
+    return apiRequest<UpdateListingStatusResult>(
+        `/listings/${encodeURIComponent(listingId)}/status`,
+        {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+            signal,
+        }
+    );
+}
+
+export function blockListingDates(
+    listingId: string,
+    startDate: string,
+    endDate: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<BlockDatesResult>> {
+    return apiRequest<BlockDatesResult>(
+        `/listings/${encodeURIComponent(listingId)}/blocks`,
+        {
+            method: "PUT",
+            body: JSON.stringify({ startDate, endDate }),
+            signal,
+        }
+    );
+}
+
+export function unblockListingDates(
+    listingId: string,
+    startDate: string,
+    endDate: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<UnblockDatesResult>> {
+    const search = new URLSearchParams({
+        startDate,
+        endDate,
+    });
+
+    return apiRequest<UnblockDatesResult>(
+        `/listings/${encodeURIComponent(listingId)}/blocks?${search.toString()}`,
+        {
+            method: "DELETE",
             signal,
         }
     );
