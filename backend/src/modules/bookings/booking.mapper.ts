@@ -248,6 +248,7 @@ export function mapBookingDetail(
     userId: string,
     clock: ListingActionClock,
     approvalAvailable: boolean,
+    handoverAvailable = false,
 ): BookingDetailDto {
     const summary = mapBookingSummary(
         booking,
@@ -270,7 +271,11 @@ export function mapBookingDetail(
 
             approvalAvailable &&
             summary.listing.status === "PUBLISHED" &&
-            summary.startDate >= clock.today
+            summary.startDate >= clock.today,
+
+            handoverAvailable &&
+            summary.startDate <= clock.today &&
+            summary.endDate >= clock.today
         ),
 
         reviewed: booking.review !== null,

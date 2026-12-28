@@ -242,14 +242,22 @@ describe("Allowed booking actions", () => {
         ).toEqual(["REJECT"]);
     });
 
-    it("prevents cancellation of active rentals", () => {
+    it("prevents cancellation of active rentals but allows return", () => {
         expect(
             getAllowedBookingActions(
                 "ACTIVE",
                 "BORROWER",
                 false
             )
-        ).toEqual([]);
+        ).toEqual(["VERIFY_RETURN"]);
+
+        expect(
+            getAllowedBookingActions(
+                "ACTIVE",
+                "LENDER",
+                false
+            )
+        ).toEqual(["GENERATE_RETURN"]);
     });
 
     it("allows no actions on expired bookings", () => {
@@ -258,6 +266,73 @@ describe("Allowed booking actions", () => {
                 "EXPIRED",
                 "LENDER",
                 false
+            )
+        ).toEqual([]);
+    });
+});
+
+describe("Rental lifecycle allowed actions", () => {
+
+    it("allows borrower to generate handover code", () => {
+        expect(
+            getAllowedBookingActions(
+                "CONFIRMED",
+                "BORROWER",
+                false,
+                true
+            )
+        ).toEqual(["CANCEL", "GENERATE_HANDOVER"]);
+    });
+
+    it("allows lender to verify handover", () => {
+        expect(
+            getAllowedBookingActions(
+                "CONFIRMED",
+                "LENDER",
+                false,
+                true
+            )
+        ).toEqual(["CANCEL", "VERIFY_HANDOVER"]);
+    });
+
+    it("hides unavailable handover actions", () => {
+        expect(
+            getAllowedBookingActions(
+                "CONFIRMED",
+                "BORROWER",
+                false,
+                false
+            )
+        ).toEqual(["CANCEL"]);
+    });
+
+    it("allows lender to generate return code", () => {
+        expect(
+            getAllowedBookingActions(
+                "ACTIVE",
+                "LENDER",
+                false
+            )
+        ).toEqual(["GENERATE_RETURN"]);
+    });
+
+    it("allows borrower to verify return", () => {
+        expect(
+            getAllowedBookingActions(
+                "ACTIVE",
+                "BORROWER",
+                false
+            )
+        ).toEqual(["VERIFY_RETURN"]);
+    });
+
+    it("does not allow actions after completion", () => {
+        expect(
+            getAllowedBookingActions(
+                "COMPLETED",
+                "BORROWER",
+                true,
+                true
             )
         ).toEqual([]);
     });

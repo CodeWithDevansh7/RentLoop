@@ -63,6 +63,10 @@ import {
 } from "./booking.mapper.js";
 
 import type {
+    BookingDetailRow,
+} from "./booking.mapper.js";
+
+import type {
     CreateBookingInput,
     BookingDetailDto,
     ContactMethod,
@@ -190,6 +194,40 @@ export async function isBookingRangeAvailable(
     }
 
     return true;
+}
+
+async function isHandoverAvailable(
+    tx: Prisma.TransactionClient,
+    booking: BookingDetailRow,
+    clock: ListingActionClock,
+): Promise<boolean> {
+
+    if (booking.status !== "CONFIRMED") {
+        return false;
+    }
+
+    const startDate = formatDateOnly(
+        booking.startDate
+    );
+
+    const endDate = formatDateOnly(
+        booking.endDate
+    );
+
+    if (
+        clock.today < startDate ||
+        clock.today > endDate
+    ) {
+        return false;
+    }
+
+    const physical = await getListingPhysicalAvailability(
+        tx,
+        booking.listing.id,
+        clock.today
+    );
+
+    return !physical.physicallyUnavailableToday;
 }
 
 // ====================
@@ -537,7 +575,8 @@ export function getBookingDetail(
             booking,
             userId,
             clock,
-            approvalAvailable
+            approvalAvailable,
+            await isHandoverAvailable(tx, booking, clock)
         );
     });
 }
@@ -680,7 +719,8 @@ export async function approveBooking(
                     booking,
                     lenderId,
                     clock,
-                    false
+                    false,
+                    await isHandoverAvailable(tx, booking, clock)
                 )
             );
         }
@@ -903,7 +943,8 @@ export async function approveBooking(
                 confirmed,
                 lenderId,
                 clock,
-                false
+                false,
+                await isHandoverAvailable(tx, confirmed, clock)
             )
         );
         }).catch(async (error: unknown) => {

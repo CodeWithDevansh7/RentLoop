@@ -2856,7 +2856,7 @@ it("returns overdue ACTIVE rentals without expiring them", async () => {
         phone: null,
     });
 
-    expect(detail.allowedActions).toEqual([]);
+    expect(detail.allowedActions).toEqual(["VERIFY_RETURN"]);
 });
 
 it("waits for concurrent profile update before validating consent", async () => {

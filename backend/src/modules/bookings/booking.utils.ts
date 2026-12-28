@@ -151,7 +151,9 @@ export function getAllowedBookingActions(
     status: BookingStatus,
     role: BookingRole,
     approvalAvailable: boolean,
+    handoverAvailable = false,
 ): BookingAction[] {
+
     if (status === "PENDING") {
         if (role === "BORROWER") {
             return ["CANCEL"];
@@ -163,7 +165,19 @@ export function getAllowedBookingActions(
     }
 
     if (status === "CONFIRMED") {
-        return ["CANCEL"];
+        if (!handoverAvailable) {
+            return ["CANCEL"];
+        }
+
+        return role === "BORROWER"
+            ? ["CANCEL", "GENERATE_HANDOVER"]
+            : ["CANCEL", "VERIFY_HANDOVER"];
+    }
+
+    if (status === "ACTIVE") {
+        return role === "LENDER"
+            ? ["GENERATE_RETURN"]
+            : ["VERIFY_RETURN"];
     }
 
     return [];
