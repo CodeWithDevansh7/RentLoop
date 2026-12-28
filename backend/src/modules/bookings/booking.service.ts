@@ -25,8 +25,7 @@ import {
 import {
     findListingOwnership,
     findEffectiveCalendarClaims,
-    getListingPhysicalAvailability,
-    
+    getListingPhysicalAvailability,  
 } from "../listings/listing.repository.js";
 
 import {
@@ -49,6 +48,8 @@ import {
     releaseBookingReservations,
     lockBookingForLifecycle,
     activateConfirmedBooking,
+    completeActiveBooking,
+    releaseReservationsAfterReturn, 
 } from "./booking.repository.js";
 
 import {
@@ -73,6 +74,7 @@ import type {
     BookingRole,
     GeneratedVerificationCodeDto,
     VerifyVerificationCodeInput,
+    VerificationOperation,
 } from "./booking.types.js";
 
 import {
@@ -1295,13 +1297,15 @@ export function cancelBooking(
 // Verified handover
 // ====================
 
-async function runHandoverCommand<T>(
+async function runRentalLifecycleCommand<T>(
     userId: string,
     bookingId: string,
+    operation: VerificationOperation,
     requiredRole: BookingRole,
     command: (
         tx: Prisma.TransactionClient,
         clock: ListingActionClock,
+        listingId: string,
     ) => Promise<MutationOutcome<T>>,
 ): Promise<T> {
 
@@ -1331,7 +1335,7 @@ async function runHandoverCommand<T>(
         throw new AppError(
             403,
             "FORBIDDEN",
-            "You cannot perform this handover action"
+            "You cannot perform this rental action"
         );
     }
 
@@ -1403,9 +1407,27 @@ async function runHandoverCommand<T>(
                 new AppError(
                     403,
                     "FORBIDDEN",
-                    "You cannot perform this handover action"
+                    "You cannot perform this rental action"
                 )
             );
+        }
+
+        // Return requires ACTIVE state but has no scheduled
+        // date or physical availability restriction.
+
+        if (operation === "RETURN") {
+            if (booking.status !== "ACTIVE") {
+                return failure(
+                    new AppError(
+                        409,
+                        "INVALID_STATE",
+                        "Only active bookings allow return",
+                        { status: booking.status }
+                    )
+                );
+            }
+
+            return command(tx, clock, listingId);
         }
 
         // 5. Validate lifecycle.
@@ -1485,11 +1507,12 @@ async function runHandoverCommand<T>(
         // 8. Execute generation or verification
         // using the same transaction.
 
-        return command(tx, clock);
+        return command(tx, clock, listingId);
 
     }).catch(async (error: unknown) => {
 
         if (
+            operation !== "HANDOVER" ||
             !isNamedUniqueConstraintError(
                 error,
                 "bookings_one_active_per_listing_uq"
@@ -1544,9 +1567,10 @@ export function generateHandoverCode(
     bookingId: string,
 ): Promise<GeneratedVerificationCodeDto> {
 
-    return runHandoverCommand(
+    return runRentalLifecycleCommand(
         borrowerId,
         bookingId,
+        "HANDOVER",
         "BORROWER",
 
         (tx, clock) =>
@@ -1565,9 +1589,10 @@ export function verifyHandoverCode(
     input: VerifyVerificationCodeInput,
 ): Promise<BookingDetailDto> {
 
-    return runHandoverCommand(
+    return runRentalLifecycleCommand(
         lenderId,
         bookingId,
+        "HANDOVER",
         "LENDER",
 
         async (tx, clock) => {
@@ -1619,6 +1644,125 @@ export function verifyHandoverCode(
                 mapBookingDetail(
                     booking,
                     lenderId,
+                    clock,
+                    false
+                )
+            );
+        }
+    );
+}
+
+
+// ====================
+// Generate return code
+// ====================
+
+export function generateReturnCode(
+    lenderId: string,
+    bookingId: string,
+): Promise<GeneratedVerificationCodeDto> {
+
+    return runRentalLifecycleCommand(
+        lenderId,
+        bookingId,
+        "RETURN",
+        "LENDER",
+
+        (tx, clock) =>
+            generateLockedVerificationCode(tx, {
+                bookingId,
+                operation: "RETURN",
+                now: clock.now,
+                secret: verificationSecret,
+            })
+    );
+}
+
+// ====================
+// Verify return code
+// ====================
+
+export function verifyReturnCode(
+    borrowerId: string,
+    bookingId: string,
+    input: VerifyVerificationCodeInput,
+): Promise<BookingDetailDto> {
+
+    return runRentalLifecycleCommand(
+        borrowerId,
+        bookingId,
+        "RETURN",
+        "BORROWER",
+
+        async (tx, clock, listingId) => {
+
+            const verification =
+                await verifyAndConsumeLockedCode(
+                    tx,
+                    {
+                        bookingId,
+                        operation: "RETURN",
+                        now: clock.now,
+                        secret: verificationSecret,
+                    },
+                    input.code
+                );
+
+            if (!verification.ok) {
+                return verification;
+            }
+
+            const completed = await completeActiveBooking(
+                tx,
+                bookingId,
+                clock.now
+            );
+
+            if (completed.count !== 1) {
+                throw new Error(
+                    "Return transition count mismatch"
+                );
+            }
+
+            const released =
+                await releaseReservationsAfterReturn(
+                    tx,
+                    listingId,
+                    bookingId,
+                    clock.today
+                );
+
+            const booking = await findParticipantBookingDetail(
+                tx,
+                borrowerId,
+                bookingId
+            );
+
+            if (!booking) {
+                throw new Error(
+                    "Completed booking not found"
+                );
+            }
+
+            const endDate = formatDateOnly(
+                booking.endDate
+            );
+
+            const expectedReleased =
+                clock.today < endDate
+                    ? inclusiveDays(clock.today, endDate) - 1
+                    : 0;
+
+            if (released !== expectedReleased) {
+                throw new Error(
+                    "Future reservation release count mismatch"
+                );
+            }
+
+            return success(
+                mapBookingDetail(
+                    booking,
+                    borrowerId,
                     clock,
                     false
                 )

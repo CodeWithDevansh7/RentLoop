@@ -649,3 +649,52 @@ export function activateConfirmedBooking(
     });
 }
 
+
+// ====================
+// Complete active rental
+// ====================
+
+export function completeActiveBooking(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    now: Date,
+) {
+    return tx.booking.updateMany({
+        where: {
+            id: bookingId,
+            status: "ACTIVE",
+        },
+
+        data: {
+            status: "COMPLETED",
+
+            actualReturnAt: now,
+            closedAt: now,
+            updatedAt: now,
+
+            borrowerContactEmail: null,
+            borrowerContactPhone: null,
+            lenderContactEmail: null,
+            lenderContactPhone: null,
+        },
+    });
+}
+
+// ====================
+// Release future reservation claims
+// ====================
+
+export function releaseReservationsAfterReturn(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    bookingId: string,
+    returnDate: string,
+) {
+    return tx.$executeRaw`
+        DELETE FROM calendar_claims
+        WHERE listing_id = ${listingId}::uuid
+            AND booking_id = ${bookingId}::uuid
+            AND claim_type = 'RESERVATION'
+            AND claim_date > ${returnDate}::date
+    `;
+}

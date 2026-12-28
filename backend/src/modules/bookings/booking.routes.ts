@@ -35,6 +35,8 @@ import {
     cancelBookingController,
     generateHandoverCodeController,
     verifyHandoverCodeController,
+    generateReturnCodeController,
+    verifyReturnCodeController,
 } from "./booking.controller.js";
 
 const router = Router();
@@ -223,5 +225,50 @@ router.post(
 
     verifyHandoverCodeController
 );
+
+// ====================
+// Generate return code
+// ====================
+
+router.post(
+    "/:bookingId/return/code",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+    verificationGenerationUserLimiter,
+    verificationGenerationIpLimiter,
+
+    requireNoQuery,
+    parseOptionalJsonBody,
+
+    generateReturnCodeController
+);
+
+// ====================
+// Verify return code
+// ====================
+
+router.post(
+    "/:bookingId/return/verify",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+    verificationUserLimiter,
+    verificationIpLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    verifyReturnCodeController
+);
+
 
 export default router;

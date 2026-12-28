@@ -31,6 +31,8 @@ import {
     cancelBooking,
     generateHandoverCode,
     verifyHandoverCode,
+    generateReturnCode,
+    verifyReturnCode,
 } from "./booking.service.js";
 
 // ====================
@@ -281,6 +283,80 @@ export async function verifyHandoverCodeController(
     );
 
     const booking = await verifyHandoverCode(
+        userId,
+        bookingId,
+        input
+    );
+
+    res.status(200).json({
+        success: true,
+        data: booking,
+    });
+}
+
+
+// ====================
+// POST /bookings/:bookingId/return/code
+// ====================
+
+export async function generateReturnCodeController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+
+    res.set("Cache-Control", "no-store");
+
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    validateInput(
+        generateVerificationCodeBodySchema,
+        req.body,
+        "body"
+    );
+
+    const result = await generateReturnCode(
+        userId,
+        bookingId
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/return/verify
+// ====================
+
+export async function verifyReturnCodeController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+
+    res.set("Cache-Control", "no-store");
+
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const input = validateInput(
+        verifyVerificationCodeBodySchema,
+        req.body,
+        "body"
+    );
+
+    const booking = await verifyReturnCode(
         userId,
         bookingId,
         input
