@@ -22,6 +22,7 @@ import {
     validateBookingReason,
     validateContactMethods,
 } from "../booking-utils";
+import { VerificationCodeSection } from "./verification-code-section";
 
 type ActionDialog = "approve" | "reject" | "cancel" | null;
 
@@ -45,9 +46,21 @@ export function BookingActionsPanel({
     const { state: authState } = useAuth();
     const user = authState.status === "authenticated" ? authState.user : null;
 
-    const { canApprove, canReject, canCancel } = getVisibleBookingActions(
-        booking.allowedActions
-    );
+    const {
+        canApprove,
+        canReject,
+        canCancel,
+        canGenerateHandover,
+        canVerifyHandover,
+        canGenerateReturn,
+        canVerifyReturn,
+    } = getVisibleBookingActions(booking.allowedActions);
+
+    const hasVerificationActions =
+        canGenerateHandover ||
+        canVerifyHandover ||
+        canGenerateReturn ||
+        canVerifyReturn;
 
     const [activeDialog, setActiveDialog] = useState<ActionDialog>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -85,7 +98,14 @@ export function BookingActionsPanel({
         setAmbiguousError(false);
     }, [booking.id, booking.status]);
 
-    if (!canApprove && !canReject && !canCancel && !error && !verificationRequired) {
+    if (
+        !canApprove &&
+        !canReject &&
+        !canCancel &&
+        !hasVerificationActions &&
+        !error &&
+        !verificationRequired
+    ) {
         return null;
     }
 
@@ -616,6 +636,21 @@ export function BookingActionsPanel({
                     </div>
                 </div>
             )}
+
+            <VerificationCodeSection
+                booking={booking}
+                canGenerateHandover={canGenerateHandover}
+                canVerifyHandover={canVerifyHandover}
+                canGenerateReturn={canGenerateReturn}
+                canVerifyReturn={canVerifyReturn}
+                submitting={submitting}
+                verificationRequired={verificationRequired}
+                mutationSeqRef={mutationSeqRef}
+                setSubmitting={setSubmitting}
+                onRequireVerification={onRequireVerification}
+                onRefresh={onRefresh}
+                onUpdated={onUpdated}
+            />
         </section>
     );
 }

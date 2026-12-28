@@ -133,3 +133,17 @@ export interface RejectBookingInput {
 export interface CancelBookingInput {
     reason?: string;
 }
+
+export const VERIFICATION_OPERATIONS = ["HANDOVER", "RETURN"] as const;
+
+export type VerificationOperation = (typeof VERIFICATION_OPERATIONS)[number];
+
+export interface GeneratedVerificationCodeDto {
+    operation: VerificationOperation;
+    code: string;
+    expiresAt: string;
+}
+
+export interface VerifyVerificationCodeInput {
+    code: string;
+}

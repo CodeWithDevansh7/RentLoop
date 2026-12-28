@@ -21,14 +21,72 @@ type RequestOptions = {
 export class ApiError extends Error {
     public readonly status: number;
     public readonly code: string;
+    public readonly retryAfterSeconds?: number;
 
-    constructor(status: number, code: string, message: string) {
+    constructor(
+        status: number,
+        code: string,
+        message: string,
+        retryAfterSeconds?: number
+    ) {
         super(message);
 
         this.name = "ApiError";
         this.status = status;
         this.code = code;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
+}
+
+function parseNonNegativeSeconds(value: unknown): number | undefined {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+        return Math.ceil(value);
+    }
+
+    return undefined;
+}
+
+function parseRetryAfterSeconds(
+    headerValue: string | null,
+    details: unknown
+): number | undefined {
+    if (details && typeof details === "object") {
+        if (Array.isArray(details)) {
+            for (const entry of details) {
+                if (entry && typeof entry === "object" && "retryAfterSeconds" in entry) {
+                    const parsed = parseNonNegativeSeconds(
+                        (entry as { retryAfterSeconds?: unknown }).retryAfterSeconds
+                    );
+                    if (parsed !== undefined) {
+                        return parsed;
+                    }
+                }
+            }
+        } else if ("retryAfterSeconds" in details) {
+            const parsed = parseNonNegativeSeconds(
+                (details as { retryAfterSeconds?: unknown }).retryAfterSeconds
+            );
+            if (parsed !== undefined) {
+                return parsed;
+            }
+        }
+    }
+
+    if (!headerValue) {
+        return undefined;
+    }
+
+    const trimmed = headerValue.trim();
+    if (/^\d+$/.test(trimmed)) {
+        return Number(trimmed);
+    }
+
+    const retryAt = Date.parse(trimmed);
+    if (Number.isFinite(retryAt)) {
+        return Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+    }
+
+    return undefined;
 }
 
 export class SessionEndedError extends Error {
@@ -196,10 +254,16 @@ async function send<T>(
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
+        const retryAfterSeconds = parseRetryAfterSeconds(
+            response.headers.get("Retry-After"),
+            payload?.error?.details
+        );
+
         throw new ApiError(
             response.status,
             payload?.error?.code ?? "REQUEST_FAILED",
-            payload?.error?.message ?? "Request failed."
+            payload?.error?.message ?? "Request failed.",
+            retryAfterSeconds
         );
     }
 

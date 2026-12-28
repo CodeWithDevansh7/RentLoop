@@ -15,6 +15,7 @@ import {
     formatBookingDirection,
     formatBookingRole,
     formatBookingStatus,
+    formatCountdown,
     formatIstCalendarDate,
     formatIstTimestamp,
     getEffectiveMaxRentalDays,
@@ -344,27 +345,75 @@ describe("Booking actions, reasons, and mutation safety", () => {
             canApprove: false,
             canReject: false,
             canCancel: false,
+            canGenerateHandover: false,
+            canVerifyHandover: false,
+            canGenerateReturn: false,
+            canVerifyReturn: false,
         });
 
         expect(getVisibleBookingActions(["APPROVE", "REJECT"])).toEqual({
             canApprove: true,
             canReject: true,
             canCancel: false,
+            canGenerateHandover: false,
+            canVerifyHandover: false,
+            canGenerateReturn: false,
+            canVerifyReturn: false,
         });
 
         expect(getVisibleBookingActions(["CANCEL"])).toEqual({
             canApprove: false,
             canReject: false,
             canCancel: true,
+            canGenerateHandover: false,
+            canVerifyHandover: false,
+            canGenerateReturn: false,
+            canVerifyReturn: false,
         });
 
         expect(
-            getVisibleBookingActions(["GENERATE_HANDOVER", "REVIEW"])
+            getVisibleBookingActions([
+                "GENERATE_HANDOVER",
+                "VERIFY_HANDOVER",
+                "GENERATE_RETURN",
+                "VERIFY_RETURN",
+                "REVIEW",
+            ])
         ).toEqual({
             canApprove: false,
             canReject: false,
             canCancel: false,
+            canGenerateHandover: true,
+            canVerifyHandover: true,
+            canGenerateReturn: true,
+            canVerifyReturn: true,
         });
+    });
+
+    it("formats verification countdowns and per-generation attempt exhaustion messages", () => {
+        expect(formatCountdown(300)).toBe("5:00");
+        expect(formatCountdown(65)).toBe("1:05");
+        expect(formatCountdown(9)).toBe("0:09");
+        expect(formatCountdown(0)).toBe("0:00");
+
+        const perGenExhausted = new ApiError(
+            429,
+            "CODE_ATTEMPTS_EXHAUSTED",
+            "Too many attempts"
+        );
+        expect(
+            formatBookingApiError(perGenExhausted, "fallback")
+        ).toContain("generate a new code");
+
+        const persistentExhausted = new ApiError(
+            429,
+            "CODE_ATTEMPTS_EXHAUSTED",
+            "Too many attempts",
+            120
+        );
+        expect(
+            formatBookingApiError(persistentExhausted, "fallback")
+        ).toContain("2 minutes");
     });
 
     it("validates optional vs required booking reasons and max length", () => {

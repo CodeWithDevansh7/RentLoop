@@ -28,6 +28,57 @@ export const BOOKINGS_DEFAULT_LIMIT = 20;
 export const BOOKINGS_MAX_LIMIT = 50;
 export const BOOKINGS_MAX_PAGE = 1000;
 export const MAX_BOOKING_REASON_LENGTH = 500;
+export const VERIFICATION_CODE_LENGTH = 6;
+
+const VERIFICATION_CODE_PATTERN = /^[0-9]{6}$/;
+
+export function isValidVerificationCode(code: string): boolean {
+    return typeof code === "string" && VERIFICATION_CODE_PATTERN.test(code);
+}
+
+export function validateVerificationCode(code: string): string | null {
+    if (!isValidVerificationCode(code)) {
+        return "Verification code must be exactly 6 digits.";
+    }
+
+    return null;
+}
+
+export function getVerificationCodeRemainingSeconds(
+    expiresAt: string,
+    nowMs = Date.now()
+): number {
+    const expiryMs = Date.parse(expiresAt);
+    if (!Number.isFinite(expiryMs)) {
+        return 0;
+    }
+
+    return Math.max(0, Math.ceil((expiryMs - nowMs) / 1000));
+}
+
+export function isVerificationCodeExpired(
+    expiresAt: string,
+    nowMs = Date.now()
+): boolean {
+    return getVerificationCodeRemainingSeconds(expiresAt, nowMs) === 0;
+}
+
+export function formatRetryAfterSeconds(seconds: number): string {
+    const safeSeconds = Math.max(0, Math.ceil(seconds));
+
+    if (safeSeconds < 60) {
+        return `${safeSeconds} ${safeSeconds === 1 ? "second" : "seconds"}`;
+    }
+
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainder = safeSeconds % 60;
+
+    if (remainder === 0) {
+        return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+    }
+
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ${remainder} ${remainder === 1 ? "second" : "seconds"}`;
+}
 
 export const BOOKING_CANCEL_REASON_PRESETS = [
     "Emergency",
@@ -41,6 +92,10 @@ export interface VisibleBookingActions {
     canApprove: boolean;
     canReject: boolean;
     canCancel: boolean;
+    canGenerateHandover: boolean;
+    canVerifyHandover: boolean;
+    canGenerateReturn: boolean;
+    canVerifyReturn: boolean;
 }
 
 export function getVisibleBookingActions(
@@ -50,7 +105,19 @@ export function getVisibleBookingActions(
         canApprove: allowedActions.includes("APPROVE"),
         canReject: allowedActions.includes("REJECT"),
         canCancel: allowedActions.includes("CANCEL"),
+        canGenerateHandover: allowedActions.includes("GENERATE_HANDOVER"),
+        canVerifyHandover: allowedActions.includes("VERIFY_HANDOVER"),
+        canGenerateReturn: allowedActions.includes("GENERATE_RETURN"),
+        canVerifyReturn: allowedActions.includes("VERIFY_RETURN"),
     };
+}
+
+export function formatCountdown(seconds: number): string {
+    const safe = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+
+    return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
 export function validateBookingReason(
@@ -103,6 +170,8 @@ const CONFLICT_OR_STATE_ERROR_CODES = new Set([
     "LISTING_UNAVAILABLE",
     "CONTACT_CHANGED",
     "CONTACT_UNAVAILABLE",
+    "ACTIVE_RENTAL_EXISTS",
+    "TURNOVER_UNAVAILABLE",
 ]);
 
 export function shouldRefreshBookingAfterError(error: unknown): boolean {
@@ -568,6 +637,24 @@ export function formatBookingApiError(
             return "The borrower's selected contact details have changed since this request was created. The borrower must cancel this request and submit a new one.";
         case "CONTACT_UNAVAILABLE":
             return error.message || "A selected contact method is no longer available on your profile.";
+        case "INVALID_CODE":
+            return error.message || "The verification code is incorrect. Please check and try again.";
+        case "CODE_EXPIRED":
+            return error.message || "This verification code has expired. Ask the other party to generate a new code.";
+        case "CODE_ALREADY_USED":
+            return error.message || "This verification code has already been used.";
+        case "CODE_COOLDOWN":
+            return error.retryAfterSeconds !== undefined
+                ? `Please wait ${formatRetryAfterSeconds(error.retryAfterSeconds)} before requesting another code.`
+                : error.message || "Please wait before requesting another verification code.";
+        case "CODE_ATTEMPTS_EXHAUSTED":
+            return error.retryAfterSeconds !== undefined
+                ? `Too many failed attempts. Try again in ${formatRetryAfterSeconds(error.retryAfterSeconds)}.`
+                : "Too many failed attempts for this code. Ask the other participant to generate a new code.";
+        case "ACTIVE_RENTAL_EXISTS":
+            return error.message || "Another rental is currently active for this listing.";
+        case "TURNOVER_UNAVAILABLE":
+            return error.message || "Handover cannot proceed yet because the item is unavailable for turnover today.";
         case "RATE_LIMITED":
             return error.message || "Too many booking requests. Please wait and try again.";
         case "TEMPORARILY_UNAVAILABLE":

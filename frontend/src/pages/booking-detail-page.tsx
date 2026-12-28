@@ -306,12 +306,20 @@ export default function BookingDetailPage() {
                                     <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                                     <span>{booking.listing.preferredPickupLocation}</span>
                                 </p>
-
-                                <p className="font-mono text-xs text-muted-foreground">
-                                    Booking ID: {booking.id}
-                                </p>
                             </div>
                         </section>
+
+                        {booking.overdue && (
+                            <div
+                                role="alert"
+                                className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+                            >
+                                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                <p>
+                                    This rental is <strong>overdue</strong>. Please coordinate return and complete return verification as soon as possible.
+                                </p>
+                            </div>
+                        )}
 
                         {/* Authoritative backend-allowed booking actions */}
                         <BookingActionsPanel

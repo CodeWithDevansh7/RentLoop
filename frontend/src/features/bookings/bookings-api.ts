@@ -6,8 +6,10 @@ import type {
     BookingSummary,
     CancelBookingInput,
     CreateBookingInput,
+    GeneratedVerificationCodeDto,
     GetBookingsParams,
     RejectBookingInput,
+    VerifyVerificationCodeInput,
 } from "./booking.types";
 
 export function createBooking(
@@ -104,6 +106,64 @@ export function cancelBooking(
         {
             method: "POST",
             body: JSON.stringify(input),
+            signal,
+        }
+    );
+}
+
+export function generateHandoverCode(
+    bookingId: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<GeneratedVerificationCodeDto>> {
+    return apiRequest<GeneratedVerificationCodeDto>(
+        `/bookings/${encodeURIComponent(bookingId)}/handover/code`,
+        {
+            method: "POST",
+            body: JSON.stringify({}),
+            signal,
+        }
+    );
+}
+
+export function verifyHandoverCode(
+    bookingId: string,
+    input: VerifyVerificationCodeInput,
+    signal?: AbortSignal
+): Promise<ApiSuccess<BookingDetail>> {
+    return apiRequest<BookingDetail>(
+        `/bookings/${encodeURIComponent(bookingId)}/handover/verify`,
+        {
+            method: "POST",
+            body: JSON.stringify({ code: input.code }),
+            signal,
+        }
+    );
+}
+
+export function generateReturnCode(
+    bookingId: string,
+    signal?: AbortSignal
+): Promise<ApiSuccess<GeneratedVerificationCodeDto>> {
+    return apiRequest<GeneratedVerificationCodeDto>(
+        `/bookings/${encodeURIComponent(bookingId)}/return/code`,
+        {
+            method: "POST",
+            body: JSON.stringify({}),
+            signal,
+        }
+    );
+}
+
+export function verifyReturnCode(
+    bookingId: string,
+    input: VerifyVerificationCodeInput,
+    signal?: AbortSignal
+): Promise<ApiSuccess<BookingDetail>> {
+    return apiRequest<BookingDetail>(
+        `/bookings/${encodeURIComponent(bookingId)}/return/verify`,
+        {
+            method: "POST",
+            body: JSON.stringify({ code: input.code }),
             signal,
         }
     );
