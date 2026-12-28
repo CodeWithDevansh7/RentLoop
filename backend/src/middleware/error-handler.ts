@@ -84,6 +84,28 @@ export const errorHandler: ErrorRequestHandler = (
         });
     }
 
+    if (
+        error.statusCode === 429 &&
+        typeof error.details === "object" &&
+        error.details !== null &&
+        "retryAfterSeconds" in error.details
+    ) {
+        const retryAfter = error.details.retryAfterSeconds;
+
+        if (
+            typeof retryAfter === "number" &&
+            Number.isSafeInteger(retryAfter) &&
+            retryAfter > 0
+        ) {
+            res.setHeader(
+                "Retry-After",
+                String(retryAfter)
+            );
+        }
+    }
+
+    res.setHeader("Cache-Control", "no-store");
+
     res.status(error.statusCode).json({
         success: false,
         error: {

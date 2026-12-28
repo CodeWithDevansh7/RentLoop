@@ -122,3 +122,15 @@ export const parseJsonBody: RequestHandler = (
         next(error);
     });
 };
+
+export const parseOptionalJsonBody: RequestHandler = (
+    req,
+    res,
+    next
+) => {
+    if (!hasRequestBody(req)) {
+        return next();
+    }
+
+    return parseJsonBody(req, res, next);
+};

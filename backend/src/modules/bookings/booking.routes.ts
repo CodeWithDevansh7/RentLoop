@@ -22,7 +22,8 @@ import {
 import {
     requireNoQuery,
     parseJsonBody,
-    requireNoBody
+    parseOptionalJsonBody,
+    requireNoBody,
 } from "../../middleware/request-validation.js";
 
 import {
@@ -32,6 +33,8 @@ import {
     approveBookingController,
     rejectBookingController,
     cancelBookingController,
+    generateHandoverCodeController,
+    verifyHandoverCodeController,
 } from "./booking.controller.js";
 
 const router = Router();
@@ -43,6 +46,41 @@ const bookingCreationLimiter = createRateLimiter({
     keyGenerator: (_req, res) =>
         getAuthContext(res).userId,
 });
+
+// Shared by handover and return generation.
+
+const verificationGenerationUserLimiter =
+    createRateLimiter({
+        windowMs: 10 * 60_000,
+        limit: 10,
+
+        keyGenerator: (_req, res) =>
+            getAuthContext(res).userId,
+    });
+
+const verificationGenerationIpLimiter =
+    createRateLimiter({
+        windowMs: 10 * 60_000,
+        limit: 30,
+    });
+
+
+// Shared by handover and return verification.
+
+const verificationUserLimiter =
+    createRateLimiter({
+        windowMs: 10 * 60_000,
+        limit: 20,
+
+        keyGenerator: (_req, res) =>
+            getAuthContext(res).userId,
+    });
+
+const verificationIpLimiter =
+    createRateLimiter({
+        windowMs: 10 * 60_000,
+        limit: 60,
+    });
 
 // ====================
 // Create booking
@@ -140,6 +178,50 @@ router.post(
     parseJsonBody,
 
     cancelBookingController
+);
+
+// ====================
+// Generate handover code
+// ====================
+
+router.post(
+    "/:bookingId/handover/code",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+    verificationGenerationUserLimiter,
+    verificationGenerationIpLimiter,
+
+    requireNoQuery,
+    parseOptionalJsonBody,
+
+    generateHandoverCodeController
+);
+
+// ====================
+// Verify handover code
+// ====================
+
+router.post(
+    "/:bookingId/handover/verify",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+    verificationUserLimiter,
+    verificationIpLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    verifyHandoverCodeController
 );
 
 export default router;

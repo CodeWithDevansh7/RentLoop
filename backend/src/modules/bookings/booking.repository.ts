@@ -608,3 +608,44 @@ export async function updateVerificationChallenge(
         );
     }
 }
+
+
+// ====================
+// Rental lifecycle
+// ====================
+
+export async function lockBookingForLifecycle(
+    tx: Prisma.TransactionClient,
+    listingId: string,
+    bookingId: string,
+): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id
+        FROM bookings
+        WHERE id = ${bookingId}::uuid
+            AND listing_id = ${listingId}::uuid
+        FOR UPDATE
+    `;
+
+    return rows.length === 1;
+}
+
+export function activateConfirmedBooking(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    now: Date,
+) {
+    return tx.booking.updateMany({
+        where: {
+            id: bookingId,
+            status: "CONFIRMED",
+        },
+
+        data: {
+            status: "ACTIVE",
+            actualHandoverAt: now,
+            updatedAt: now,
+        },
+    });
+}
+

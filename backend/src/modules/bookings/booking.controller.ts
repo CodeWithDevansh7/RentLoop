@@ -18,6 +18,8 @@ import {
     approveBookingSchema,
     rejectBookingSchema,
     cancelBookingSchema,
+    generateVerificationCodeBodySchema,
+    verifyVerificationCodeBodySchema,
 } from "./booking.validators.js";
 
 import {
@@ -27,6 +29,8 @@ import {
     approveBooking,
     rejectBooking,
     cancelBooking,
+    generateHandoverCode,
+    verifyHandoverCode,
 } from "./booking.service.js";
 
 // ====================
@@ -204,6 +208,79 @@ export async function cancelBookingController(
     );
 
     const booking = await cancelBooking(
+        userId,
+        bookingId,
+        input
+    );
+
+    res.status(200).json({
+        success: true,
+        data: booking,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/handover/code
+// ====================
+
+export async function generateHandoverCodeController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+
+    res.set("Cache-Control", "no-store");
+
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    validateInput(
+        generateVerificationCodeBodySchema,
+        req.body,
+        "body"
+    );
+
+    const result = await generateHandoverCode(
+        userId,
+        bookingId
+    );
+
+    res.status(200).json({
+        success: true,
+        data: result,
+    });
+}
+
+// ====================
+// POST /bookings/:bookingId/handover/verify
+// ====================
+
+export async function verifyHandoverCodeController(
+    req: Request,
+    res: Response,
+): Promise<void> {
+
+    res.set("Cache-Control", "no-store");
+
+    const { userId } = getAuthContext(res);
+
+    const { bookingId } = validateInput(
+        bookingParamsSchema,
+        req.params,
+        "params"
+    );
+
+    const input = validateInput(
+        verifyVerificationCodeBodySchema,
+        req.body,
+        "body"
+    );
+
+    const booking = await verifyHandoverCode(
         userId,
         bookingId,
         input

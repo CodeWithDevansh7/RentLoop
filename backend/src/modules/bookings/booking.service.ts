@@ -47,6 +47,8 @@ import {
     confirmPendingBooking,
     closeBookingRecord,
     releaseBookingReservations,
+    lockBookingForLifecycle,
+    activateConfirmedBooking,
 } from "./booking.repository.js";
 
 import {
@@ -68,6 +70,9 @@ import type {
     ApproveBookingInput,
     RejectBookingInput,
     CancelBookingInput,
+    BookingRole,
+    GeneratedVerificationCodeDto,
+    VerifyVerificationCodeInput,
 } from "./booking.types.js";
 
 import {
@@ -77,6 +82,21 @@ import {
 import {
     isNamedUniqueConstraintError,
 } from "../../utils/database-error.js";
+
+import { env } from "../../config/env.js";
+
+import {
+    generateLockedVerificationCode,
+    verifyAndConsumeLockedCode,
+} from "../verification/verification.service.js";
+
+
+const verificationSecret = Buffer.from(
+    env.VERIFICATION_SECRET,
+    "hex"
+);
+
+
 
 // ====================
 // Error helpers
@@ -1266,5 +1286,343 @@ export function cancelBooking(
         bookingId,
         "cancel",
         input.reason
+    );
+}
+
+
+
+// ====================
+// Verified handover
+// ====================
+
+async function runHandoverCommand<T>(
+    userId: string,
+    bookingId: string,
+    requiredRole: BookingRole,
+    command: (
+        tx: Prisma.TransactionClient,
+        clock: ListingActionClock,
+    ) => Promise<MutationOutcome<T>>,
+): Promise<T> {
+
+    // Preflight authorization before acquiring locks.
+
+    const identity = await findParticipantBookingIdentity(
+        prisma,
+        userId,
+        bookingId
+    );
+
+    if (!identity) {
+        throw new AppError(
+            404,
+            "NOT_FOUND",
+            "Booking not found"
+        );
+    }
+
+    const role = getBookingRole(
+        userId,
+        identity.listing.ownerId,
+        identity.borrowerId
+    );
+
+    if (role !== requiredRole) {
+        throw new AppError(
+            403,
+            "FORBIDDEN",
+            "You cannot perform this handover action"
+        );
+    }
+
+    const { listingId } = identity;
+
+    const outcome = await runListingTransaction<
+        MutationOutcome<T>
+    >(async tx => {
+
+        // 1. Stable listing lock always comes first.
+
+        if (!await lockListing(tx, listingId)) {
+            return failure(listingNotFound());
+        }
+
+        // 2. Lock the target booking before its challenge.
+
+        if (!await lockBookingForLifecycle(
+            tx,
+            listingId,
+            bookingId
+        )) {
+            return failure(
+                new AppError(
+                    404,
+                    "NOT_FOUND",
+                    "Booking not found"
+                )
+            );
+        }
+
+        // 3. Obtain database time after acquiring locks.
+
+        const clock = await readDatabaseClock(tx);
+
+        await reconcileListingBookings(
+            tx,
+            listingId,
+            identity.listing.ownerId,
+            clock
+        );
+
+        // 4. Fresh booking state after reconciliation.
+
+        const booking = await findParticipantBookingDetail(
+            tx,
+            userId,
+            bookingId
+        );
+
+        if (!booking) {
+            return failure(
+                new AppError(
+                    404,
+                    "NOT_FOUND",
+                    "Booking not found"
+                )
+            );
+        }
+
+        const currentRole = getBookingRole(
+            userId,
+            booking.listing.owner.id,
+            booking.borrower.id
+        );
+
+        if (currentRole !== requiredRole) {
+            return failure(
+                new AppError(
+                    403,
+                    "FORBIDDEN",
+                    "You cannot perform this handover action"
+                )
+            );
+        }
+
+        // 5. Validate lifecycle.
+
+        if (booking.status === "EXPIRED") {
+            return failure(
+                new AppError(
+                    409,
+                    "BOOKING_EXPIRED",
+                    "Booking has expired"
+                )
+            );
+        }
+
+        if (booking.status !== "CONFIRMED") {
+            return failure(
+                new AppError(
+                    409,
+                    "INVALID_STATE",
+                    "Only confirmed bookings allow handover",
+                    { status: booking.status }
+                )
+            );
+        }
+
+        // 6. Validate inclusive IST rental dates.
+
+        const startDate = formatDateOnly(
+            booking.startDate
+        );
+
+        const endDate = formatDateOnly(
+            booking.endDate
+        );
+
+        if (
+            clock.today < startDate ||
+            clock.today > endDate
+        ) {
+            return failure(
+                new AppError(
+                    409,
+                    "INVALID_STATE",
+                    "Handover is only allowed during scheduled rental dates"
+                )
+            );
+        }
+
+        // 7. Physical possession is independent of reservations.
+
+        const physical = await getListingPhysicalAvailability(
+            tx,
+            listingId,
+            clock.today
+        );
+
+        if (physical.hasActiveRental) {
+            return failure(
+                new AppError(
+                    409,
+                    "ACTIVE_RENTAL_EXISTS",
+                    "This item is currently with another borrower"
+                )
+            );
+        }
+
+        if (physical.physicallyUnavailableToday) {
+            return failure(
+                new AppError(
+                    409,
+                    "TURNOVER_UNAVAILABLE",
+                    "This item cannot be handed over again today"
+                )
+            );
+        }
+
+        // 8. Execute generation or verification
+        // using the same transaction.
+
+        return command(tx, clock);
+
+    }).catch(async (error: unknown) => {
+
+        if (
+            !isNamedUniqueConstraintError(
+                error,
+                "bookings_one_active_per_listing_uq"
+            )
+        ) {
+            throw error;
+        }
+
+        // The failed transaction has rolled back,
+        // including any code consumption.
+        // Reconcile separately without retrying handover.
+
+        await runListingTransaction(async tx => {
+            if (!await lockListing(tx, listingId)) {
+                return;
+            }
+
+            const listing = await findBookingListing(
+                tx,
+                listingId
+            );
+
+            if (!listing) {
+                return;
+            }
+
+            const clock = await readDatabaseClock(tx);
+
+            await reconcileListingBookings(
+                tx,
+                listingId,
+                listing.ownerId,
+                clock
+            );
+        });
+
+        return failure(
+            new AppError(
+                409,
+                "ACTIVE_RENTAL_EXISTS",
+                "This item already has an active rental"
+            )
+        );
+    });
+
+    return unwrap(outcome);
+}
+
+
+export function generateHandoverCode(
+    borrowerId: string,
+    bookingId: string,
+): Promise<GeneratedVerificationCodeDto> {
+
+    return runHandoverCommand(
+        borrowerId,
+        bookingId,
+        "BORROWER",
+
+        (tx, clock) =>
+            generateLockedVerificationCode(tx, {
+                bookingId,
+                operation: "HANDOVER",
+                now: clock.now,
+                secret: verificationSecret,
+            })
+    );
+}
+
+export function verifyHandoverCode(
+    lenderId: string,
+    bookingId: string,
+    input: VerifyVerificationCodeInput,
+): Promise<BookingDetailDto> {
+
+    return runHandoverCommand(
+        lenderId,
+        bookingId,
+        "LENDER",
+
+        async (tx, clock) => {
+
+            const verification =
+                await verifyAndConsumeLockedCode(
+                    tx,
+                    {
+                        bookingId,
+                        operation: "HANDOVER",
+                        now: clock.now,
+                        secret: verificationSecret,
+                    },
+                    input.code
+                );
+
+            if (!verification.ok) {
+                return verification;
+            }
+
+            // Code consumption and booking activation
+            // must commit or roll back together.
+
+            const activated = await activateConfirmedBooking(
+                tx,
+                bookingId,
+                clock.now
+            );
+
+            if (activated.count !== 1) {
+                throw new Error(
+                    "Handover transition count mismatch"
+                );
+            }
+
+            const booking = await findParticipantBookingDetail(
+                tx,
+                lenderId,
+                bookingId
+            );
+
+            if (!booking) {
+                throw new Error(
+                    "Activated booking not found"
+                );
+            }
+
+            return success(
+                mapBookingDetail(
+                    booking,
+                    lenderId,
+                    clock,
+                    false
+                )
+            );
+        }
     );
 }

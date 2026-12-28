@@ -566,6 +566,7 @@ export async function getListingPhysicalAvailability(
 ) {
     const rows = await db.$queryRaw<{
         currentlyOverdue: boolean;
+        hasActiveRental: boolean;
         physicallyUnavailableToday: boolean;
     }[]>`
         SELECT
@@ -576,6 +577,13 @@ export async function getListingPhysicalAvailability(
                     AND status = 'ACTIVE'
                     AND end_date < ${today}::date
             ) AS "currentlyOverdue",
+
+            EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE listing_id = ${listingId}::uuid
+                    AND status = 'ACTIVE'
+            ) AS "hasActiveRental",
 
             EXISTS (
                 SELECT 1
