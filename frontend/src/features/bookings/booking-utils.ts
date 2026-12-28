@@ -5,12 +5,16 @@ import {
     isValidIsoDate,
 } from "../listings/listing-utils";
 import type {
+    ApproveBookingInput,
+    BookingAction,
     BookingClosedReason,
     BookingRole,
     BookingRoleFilter,
     BookingStatus,
+    CancelBookingInput,
     ContactMethod,
     CreateBookingInput,
+    RejectBookingInput,
     SharedContact,
 } from "./booking.types";
 import {
@@ -23,6 +27,98 @@ export const GLOBAL_MAX_RENTAL_DAYS = 30;
 export const BOOKINGS_DEFAULT_LIMIT = 20;
 export const BOOKINGS_MAX_LIMIT = 50;
 export const BOOKINGS_MAX_PAGE = 1000;
+export const MAX_BOOKING_REASON_LENGTH = 500;
+
+export const BOOKING_CANCEL_REASON_PRESETS = [
+    "Emergency",
+    "Obtained elsewhere",
+    "No longer needed",
+    "Schedule conflict",
+    "Item unavailable or damaged",
+] as const;
+
+export interface VisibleBookingActions {
+    canApprove: boolean;
+    canReject: boolean;
+    canCancel: boolean;
+}
+
+export function getVisibleBookingActions(
+    allowedActions: BookingAction[]
+): VisibleBookingActions {
+    return {
+        canApprove: allowedActions.includes("APPROVE"),
+        canReject: allowedActions.includes("REJECT"),
+        canCancel: allowedActions.includes("CANCEL"),
+    };
+}
+
+export function validateBookingReason(
+    raw: string,
+    required: boolean
+): string | null {
+    const trimmed = raw.trim();
+
+    if (required && !trimmed) {
+        return "A reason is required for this action.";
+    }
+
+    if (trimmed.length > MAX_BOOKING_REASON_LENGTH) {
+        return `Reason must be at most ${MAX_BOOKING_REASON_LENGTH} characters.`;
+    }
+
+    if (trimmed.includes("\0")) {
+        return "Reason contains an invalid character.";
+    }
+
+    return null;
+}
+
+export function buildApproveBookingPayload(
+    contactMethods: ContactMethod[]
+): ApproveBookingInput {
+    return {
+        contactMethods: [...contactMethods],
+    };
+}
+
+export function buildRejectBookingPayload(
+    reason?: string
+): RejectBookingInput {
+    const trimmed = reason?.trim() ?? "";
+    return trimmed ? { reason: trimmed } : {};
+}
+
+export function buildCancelBookingPayload(
+    reason?: string
+): CancelBookingInput {
+    const trimmed = reason?.trim() ?? "";
+    return trimmed ? { reason: trimmed } : {};
+}
+
+const CONFLICT_OR_STATE_ERROR_CODES = new Set([
+    "BOOKING_CONFLICT",
+    "BOOKING_EXPIRED",
+    "INVALID_STATE",
+    "LISTING_UNAVAILABLE",
+    "CONTACT_CHANGED",
+    "CONTACT_UNAVAILABLE",
+]);
+
+export function shouldRefreshBookingAfterError(error: unknown): boolean {
+    if (error instanceof SessionEndedError) {
+        return false;
+    }
+
+    if (!(error instanceof ApiError)) {
+        return true;
+    }
+
+    return (
+        error.status >= 500 ||
+        CONFLICT_OR_STATE_ERROR_CODES.has(error.code)
+    );
+}
 
 const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
     PENDING: "Pending",
@@ -459,11 +555,17 @@ export function formatBookingApiError(
         case "NOT_FOUND":
             return error.message || "Booking not found.";
         case "BOOKING_CONFLICT":
-            return error.message || "Some requested dates are no longer available. Availability has been refreshed.";
+            return error.message || "Some requested dates are no longer available. Refresh to view current status.";
+        case "BOOKING_EXPIRED":
+            return error.message || "This booking deadline has already passed. Refreshing current status.";
+        case "INVALID_STATE":
+            return error.message || "This action is no longer valid for the booking's current status.";
         case "DUPLICATE_PENDING_REQUEST":
             return error.message || "You already have a pending request overlapping these dates.";
         case "LISTING_UNAVAILABLE":
             return error.message || "This listing is no longer available for booking.";
+        case "CONTACT_CHANGED":
+            return "The borrower's selected contact details have changed since this request was created. The borrower must cancel this request and submit a new one.";
         case "CONTACT_UNAVAILABLE":
             return error.message || "A selected contact method is no longer available on your profile.";
         case "RATE_LIMITED":

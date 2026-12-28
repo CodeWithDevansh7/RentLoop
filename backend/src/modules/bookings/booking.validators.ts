@@ -138,3 +138,16 @@ export const rejectBookingSchema = z.strictObject({
 export const cancelBookingSchema = z.strictObject({
     reason: reasonSchema,
 });
+
+
+export const generateVerificationCodeBodySchema =
+    z.strictObject({}).default({});
+
+export const verifyVerificationCodeBodySchema =
+    z.strictObject({
+        code: z.string()
+            .length(6)
+            .regex(/^[0-9]{6}$/, {
+                message: "Code must contain exactly six digits",
+            }),
+    });

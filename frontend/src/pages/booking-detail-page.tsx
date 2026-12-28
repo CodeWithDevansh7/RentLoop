@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Mail, MapPin, Phone } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
 import { useAuth } from "@/features/auth/use-auth";
+import { BookingActionsPanel } from "@/features/bookings/components/booking-actions-panel";
 import { getBookingDetail } from "@/features/bookings/bookings-api";
 import type { BookingDetail } from "@/features/bookings/booking.types";
 import {
@@ -48,11 +49,37 @@ export default function BookingDetailPage() {
     const [unauthorized, setUnauthorized] = useState(false);
     const [error, setError] = useState("");
     const [reloadToken, setReloadToken] = useState(0);
+    const [actionSuccess, setActionSuccess] = useState("");
+    const [verificationRequired, setVerificationRequired] = useState(false);
+    const requestSeqRef = useRef(0);
 
-    // Always clear previous booking (including any shared contact) on ID/session change.
+    const handleRefresh = useCallback(() => {
+        setReloadToken((token) => token + 1);
+    }, []);
+
+    const handleRequireVerification = useCallback(() => {
+        setVerificationRequired(true);
+    }, []);
+
+    const handleActionUpdated = useCallback(
+        (updated: BookingDetail, message: string) => {
+            // Invalidate any older in-flight GET before applying authoritative response.
+            requestSeqRef.current++;
+            setBooking(updated);
+            setActionSuccess(message);
+            setVerificationRequired(false);
+        },
+        []
+    );
+
+    // Clear previous booking/contact state when bookingId or session changes.
     useEffect(() => {
         setBooking(null);
+        setActionSuccess("");
+        setVerificationRequired(false);
+    }, [bookingId, currentUserId]);
 
+    useEffect(() => {
         if (!bookingId || !currentUserId) {
             setNotFound(!bookingId);
             setUnauthorized(false);
@@ -61,6 +88,7 @@ export default function BookingDetailPage() {
         }
 
         const controller = new AbortController();
+        const currentSeq = ++requestSeqRef.current;
 
         setLoading(true);
         setNotFound(false);
@@ -69,12 +97,23 @@ export default function BookingDetailPage() {
 
         getBookingDetail(bookingId, controller.signal)
             .then((result) => {
-                if (controller.signal.aborted) return;
+                if (
+                    controller.signal.aborted ||
+                    requestSeqRef.current !== currentSeq
+                ) {
+                    return;
+                }
 
                 setBooking(result.data);
+                setVerificationRequired(false);
             })
             .catch((err) => {
-                if (controller.signal.aborted) return;
+                if (
+                    controller.signal.aborted ||
+                    requestSeqRef.current !== currentSeq
+                ) {
+                    return;
+                }
 
                 setBooking(null);
 
@@ -92,7 +131,10 @@ export default function BookingDetailPage() {
                 }
             })
             .finally(() => {
-                if (!controller.signal.aborted) {
+                if (
+                    !controller.signal.aborted &&
+                    requestSeqRef.current === currentSeq
+                ) {
                     setLoading(false);
                 }
             });
@@ -193,7 +235,7 @@ export default function BookingDetailPage() {
 
                 {!loading && booking && (
                     <div className="space-y-6">
-                        {justCreated && booking.status === "PENDING" && (
+                        {justCreated && booking.status === "PENDING" && !actionSuccess && (
                             <div
                                 role="status"
                                 className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950"
@@ -201,6 +243,15 @@ export default function BookingDetailPage() {
                                 Booking request submitted. Status is{" "}
                                 <strong>{formatBookingStatus(booking.status)}</strong>.
                                 Dates are <strong>not reserved</strong> until the lender approves this request.
+                            </div>
+                        )}
+
+                        {actionSuccess && (
+                            <div
+                                role="status"
+                                className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950"
+                            >
+                                {actionSuccess}
                             </div>
                         )}
 
@@ -261,6 +312,15 @@ export default function BookingDetailPage() {
                                 </p>
                             </div>
                         </section>
+
+                        {/* Authoritative backend-allowed booking actions */}
+                        <BookingActionsPanel
+                            booking={booking}
+                            verificationRequired={verificationRequired}
+                            onRequireVerification={handleRequireVerification}
+                            onRefresh={handleRefresh}
+                            onUpdated={handleActionUpdated}
+                        />
 
                         {/* Rental dates & pricing */}
                         <section className="grid gap-4 sm:grid-cols-2">

@@ -1,7 +1,7 @@
 # RentLoop — Development Progress
 
-**Last updated:** 2026-12-27 (Day 5)\
-**Status:** Phases 1–7 complete, including functional listings frontend (developer reported final verification complete). Phase 8 — Booking Engine and Concurrency Control is next.
+**Last updated:** 2026-12-28 (Day 6 checkpoint)\
+**Status:** Phases 1–8 complete, including functional listing and booking frontends. Developer reported final automated and manual verification complete for Phase 8. Phase 9 — Handover, Return and Rental Lifecycle is next.
 
 ## Completed Phases
 
@@ -13,9 +13,9 @@
 - [x] Phase 6 — Authentication and Onboarding
 - [x] Phase 7 — Listings and Availability (backend, functional frontend and final verification)
 
-## Upcoming Phases
+- [x] Phase 8 — Booking Engine and Concurrency Control (backend, functional frontend and final verification)
 
-- [ ] Phase 8 — Booking Engine and Concurrency Control
+## Upcoming Phases
 - [ ] Phase 9 — Handover, Return and Rental Lifecycle
 - [ ] Phase 10 — Frontend Integration and UI/UX Polishing
 - [ ] Phase 11 — Reviews, Notifications and Background Jobs
@@ -285,7 +285,98 @@ Decision: implement functional UI alongside each backend phase to exercise real 
 - No new dependencies in Phase 7F; no backend/schema/migration/API contract changes from the frontend work.
 - Commit and progress synchronization: final gate reported done; exact repository status and commit IDs not independently available. Keep this revision in local docs and project sources.
 
-## Implemented API Surface through Phase 7
+## Phase 8 — Booking Engine and Concurrency Control (Day 5)
+
+Implementation and completion status reflect the developer's reported local work and Antigravity's frontend implementation reports. Local source code and final command logs were not independently executed or inspected in this chat.
+
+### 8.1 — Booking foundation
+
+- [x] Added feature-local booking types, strict Zod validators, privacy-safe summary/detail projections, DTO mapping and effective-status helpers.
+- [x] Reused inclusive IST date utilities, bounded pagination, listing transactions, database clock, calendar/physical-availability queries and Phase 7 reconciliation.
+- [x] Implemented participant-scoped authorization, role-specific action eligibility and state-dependent contact projection. Decimal amounts serialize as two-place strings; generated total is read-only.
+- [x] Preserved stored versus effective status distinction, derived no-show deadline and overdue flag, and terminal state rules.
+
+### 8.2 — Booking request creation
+
+- [x] Implemented authenticated, onboarded POST /bookings, with trusted Origin, CSRF, bounded JSON and write/operation rate limits.
+- [x] Prevented self-rental, invalid inclusive date ranges, requests beyond current listing maximum (global cap 30 days), unavailable dates and unavailable consent methods.
+- [x] Acquired stable listing row lock before dependent reads; re-read authoritative listing and borrower profile and used database clock after locking. Reused reconciliation with typed transaction outcomes.
+- [x] Captured explicit borrower contact selections and immutable Decimal daily-price snapshot; PostgreSQL generates total from inclusive duration.
+- [x] Enforced same-borrower live overlapping pending restriction under listing lock while allowing other borrowers to request identical dates; no calendar claims for pending requests.
+- [x] Calculated pending deadline as minimum of action time + 48 hours and IST midnight following start date; committed booking and BOOKING_REQUESTED intent atomically.
+
+### 8.3 — Booking retrieval
+
+- [x] Implemented GET /bookings and GET /bookings/:bookingId with participant-scoped access, incoming/outgoing roles, effective-status/overdue/history filters and bounded pagination.
+- [x] Filtered before pagination in database; consistent read snapshot, deterministic createdAt/id ordering, limit-plus-one hasNext metadata and bounded relational projections.
+- [x] Derived effective expiry without writes or dependence on background worker timeliness. Preserved access to booking history even when listing is paused or archived.
+- [x] Returned only consented other-party snapshots in detail for effectively CONFIRMED/ACTIVE bookings; no private contacts in summary, unrelated detail or expired/terminal records.
+- [x] Returned advisory allowedActions for Phase 8 operations; future lifecycle/review actions remain for later phases.
+
+### 8.4 — Booking approval and exclusive reservations
+
+- [x] Implemented lender-only POST /bookings/:bookingId/approve using READ COMMITTED, stable listing lock, fresh reads, ordered participant profile locks and database time.
+- [x] Reconciled stale pending requests and no-shows; revalidated listing status, effective state, dates, claims, current-day physical availability and borrower consent against current profile.
+- [x] Captured selected lender contacts without replacing original quote or originally valid duration following listing edits.
+- [x] Inserted every inclusive reservation claim, confirmed booking, rejected overlapping live pending requests, cleared rejected contact snapshots and enqueued required outbox intents atomically.
+- [x] Preserved native calendar claim primary key and separate one-ACTIVE-per-listing partial unique index; no skipped reservation insertions.
+- [x] Handled repeated confirmed approval without recapturing consent or duplicating notifications; competing auto-rejection mapped to BOOKING_CONFLICT.
+- [x] Added narrow recognition of named calendar uniqueness violation (PostgreSQL 23505 via Prisma adapter error), rollback and reconciliation handling without blindly retrying approval.
+
+### 8.5 — Rejection and cancellation
+
+- [x] Implemented POST /bookings/:bookingId/reject and /cancel with role-specific state transitions, optional pending reason and mandatory nonblank confirmed cancellation reason (maximum 500 characters).
+- [x] Reused listing-first locking, deadline reconciliation and typed business outcomes. Preserved actor-specific idempotency and terminal-state invariants.
+- [x] Atomically cleared contact snapshots, released scoped confirmed reservation claims and inserted required rejection/cancellation outbox intents; pending cancellation creates no reservation.
+- [x] Kept ACTIVE cancellation prohibited; return belongs to Phase 9.
+
+### 8.6 — Real PostgreSQL concurrency and integration testing
+
+- [x] Covered competing overlapping/non-overlapping approvals, same-borrower concurrent request creation and different borrowers requesting identical dates.
+- [x] Verified approval versus blocking, pause/archive, deadline expiry, contact-profile updates, cancellation and no-show reconciliation.
+- [x] Used deterministic transaction barriers and PostgreSQL lock observations for race tests rather than relying solely on arbitrary delays.
+- [x] Tested atomic rollback, duplicate notification prevention, actor-specific idempotency, privacy, overdue semantics and native calendar/ACTIVE uniqueness enforcement.
+- [x] Covered HTTP authentication, onboarding, trusted Origin/CSRF and participant/role authorization with real integration fixtures.
+- [x] Developer reported booking integration verification complete. Exact final backend test count and full command output not supplied; do not treat projected counts as observed results.
+- [ ] Follow up on the previously observed pg concurrent-client-query deprecation warning (pg 9 compatibility); trace origin and avoid concurrent queries on one transaction client. Final warning status not supplied.
+
+### 8.7 — Functional booking frontend
+
+#### 8.7.1 — Booking creation
+
+- [x] Added booking DTOs, utilities and type-safe API wrappers for all six endpoints; reused shared auth/CSRF API client and existing calendar.
+- [x] Added request form to non-owner published listing detail, guest/onboarding prompts, inclusive IST date and max-duration validation, authoritative availability range checks with abort/sequence guards.
+- [x] Used BigInt integer-paise estimates, strict payload construction and explicit unchecked consent selections; actual server quote is authoritative.
+- [x] Prevented duplicate submission and automatic replay of ambiguous writes; refreshed availability after creation/conflicts.
+- [x] Frontend report: 107/107 tests; build passed, zero lint errors and 14 non-blocking React effect warnings.
+
+#### 8.7.2 — Booking retrieval
+
+- [x] Added protected onboarded /bookings and /bookings/:bookingId, navigation and dashboard links.
+- [x] Implemented URL-synchronized incoming/outgoing/all tabs, compatible status/overdue/history filters, server pagination and stale-response guards.
+- [x] Implemented summary cards and detail with immutable quote, IST dates/timestamps, lifecycle/closure metadata, retained listing summary and privacy-gated validated mailto/tel links.
+- [x] Cleared old booking/contact data on booking or session changes; no separate public listing request needed for paused/archived records.
+- [x] Connected request creation redirect to detail and outgoing-bookings recovery for ambiguous creation.
+- [x] Frontend report: 115/115 tests; build passed, zero lint errors and 16 non-blocking React effect warnings.
+
+#### 8.7.3 — Booking actions
+
+- [x] Added approve/reject/cancel panel driven by backend allowedActions; consent selection, cancellation reason presets and required/optional reason validation.
+- [x] Added confirmation dialogs, single-flight mutation protection, authoritative returned detail application, refresh recovery and verification-required lock after stale/conflicting/ambiguous outcomes.
+- [x] Cleared contacts/actions on closure; no optimistic writes or arbitrary mutation replay; listing availability fetched afresh on return.
+- [x] Frontend report: 126/126 tests in six files (8 auth-client, 5 listing-write API, 23 listings API, 41 listing utilities, 22 booking API, 27 booking utilities). Production build including TypeScript passed; Oxlint zero errors, 18 non-blocking react(set-state-in-effect) warnings.
+- [x] No backend/schema/migration/dependency changes reported from Phase 8 frontend work.
+
+### 8.8 — Final regression and manual verification
+
+- [x] Developer reported final backend/frontend automated regression and manual end-to-end verification complete.
+- [x] Verification checklist included two-account creation, pending non-reservation, approval, consented contact visibility, calendar reservation, confirmed cancellation/release, rejection, pending cancellation, block/pause interactions, navigation and existing listing/authentication regression.
+- [x] Phase 8 declared complete by developer.
+- [ ] Record exact final backend test totals and commit IDs when local output is available; confirm final Phase 8 Git commit and synchronize this revision with local docs and project sources. Last explicit frontend report is 126/126; final full-regression command output not supplied.
+
+No new database tables or schema redesign were required. Booking approval/reservation and physical possession remain separate. Outbox intents are written now; worker delivery, reminders and reviews remain Phase 11. Handover, return and verification code endpoints remain Phase 9.
+
+## Implemented API Surface through Phase 8
 
 All application routes are under /api/v1 unless otherwise noted.
 
@@ -312,10 +403,16 @@ All application routes are under /api/v1 unless otherwise noted.
 | GET    | /listings/\:listingId/availability | Inclusive IST availability calendar                 |
 | PUT    | /listings/\:listingId/blocks       | Add manual block days                               |
 | DELETE | /listings/\:listingId/blocks       | Remove manual block days                            |
+| POST   | /bookings                          | Create pending rental request                       |
+| GET    | /bookings                          | Participant booking lists and history               |
+| GET    | /bookings/:bookingId               | Participant booking detail                          |
+| POST   | /bookings/:bookingId/approve       | Confirm and atomically reserve available dates      |
+| POST   | /bookings/:bookingId/reject        | Lender rejects pending request                      |
+| POST   | /bookings/:bookingId/cancel        | Permitted participant cancels booking               |
 
-The finalized API_CONTRACTS.md remains authoritative. No changes to the canonical database schema or migrations were required in Phases 6–7.
+The finalized API_CONTRACTS.md remains authoritative. No changes to the canonical database schema or migrations were required in Phases 6–8.
 
-## Reusable Backend Conventions for Phase 8
+## Reusable Backend Conventions for Phase 9
 
 - Maintain feature-local routes, controllers, services, repositories, validators and middleware.
 - Use request IDs, centralized API responses/errors, route-level bounded parsers and strict Zod validation.
@@ -336,16 +433,20 @@ The finalized API_CONTRACTS.md remains authoritative. No changes to the canonica
 - Cloudinary development smoke passed per developer; production configuration and least-privilege credentials remain to verify. Configure transactional email in Phase 11.
 - Keep readiness migration requirements synchronized with future schema changes.
 - Preserve canonical custom migration SQL; never use db push for production.
-- Booking request/approval/rejection/cancellation, approval-vs-block concurrency, verification-code lifecycle, reviews and outbox delivery remain to be implemented and tested. Listing-side expiry/rejection outbox intents already exist.
-- Final marketplace frontend design, cleanup of 13 reported non-blocking React effect lint warnings, OpenAPI documentation, production least privilege, Docker packaging, CI/CD and deployment remain pending.
+- Verification-code lifecycle, handover/return, reviews, dashboard summary, background worker/outbox delivery and reminders remain to be implemented and tested. Booking and listing transactional outbox intents already exist.
+- Phase 10: complete UI/UX audit; hide raw booking/listing UUIDs, internal error codes, enum values and unnecessary implementation metadata from user-facing views (retain route identifiers internally). Improve readable status/reason labels, navigation, responsive layouts and actual user workflows. Review 18 reported non-blocking React effect lint warnings.
+- OpenAPI documentation, production least privilege, Docker packaging, CI/CD, deployment and final repository cleanup remain pending. Use meaningful comments explaining engineering decisions, genuine Git history and a reproducible README; remove debug logs, unused imports and redundant abstractions without weakening correctness. Target deployment by 2027-01-01, subject to verification and available time.
 
-## Next Development Work — Phase 8
+## Next Development Work — Phase 9
 
-1. Begin booking foundation, validators, DTOs and read-only effective-state helpers; inspect and reuse listing locks, database clock, reconciliation, availability rules and outbox writes already implemented in Phase 7.
-2. Implement POST /bookings, GET /bookings and GET /bookings/:bookingId, including contact consent, immutable Decimal price snapshots, generated total, pending deadlines, participant authorization and privacy-safe read projections.
-3. Implement lender approval/rejection and participant cancellation exactly as API_CONTRACTS.md section 8 defines. Preserve lock-first fresh reads, exclusive reservation claims, overlapping pending rejection, contact clearing and atomic outbox intents.
-4. Test real PostgreSQL concurrency: competing overlapping and non-overlapping approvals, same-borrower overlapping requests, approval versus block/pause/archive, deadline and contact races, rollback and retry/no-op outcomes.
-5. Build the essential booking frontend after backend verification. Handover, return and verification codes remain Phase 9; worker delivery, reminders and reviews remain Phase 11. Keep final frontend polishing in Phase 10.
+1. Inspect existing verification-code schema, migration constraints, environment secret, booking module, transaction/reconciliation helpers and physical availability queries. Implement feature-local code foundation with Node.js crypto only; no external OTP library or delivery service.
+2. Implement borrower-generated HANDOVER code and lender verification: effective CONFIRMED, inclusive scheduled IST dates, no other ACTIVE booking, no actual return on current IST day. Consume code and transition ACTIVE atomically.
+3. Implement lender-generated RETURN code and borrower verification: ACTIVE including overdue, regardless of scheduled due date or listing pause. Consume code, transition COMPLETED, set actualReturnAt/closedAt, clear contacts and release only this booking's reservation claims after actual IST return day, atomically. Preserve historic claims and original quote.
+4. Follow API_CONTRACTS.md section 9: six-digit string from CSPRNG, operation/booking/generation-scoped HMAC-SHA256 with existing independent secret, constant-time comparison, 10-minute exclusive expiry, 60-second cooldown, five eligible failed guesses per generation, 15 per operation per fixed 24-hour window across regenerations. Persist eligible failures via typed transaction outcomes; no counters for unauthorized/ineligible/malformed attempts. Never store/log plaintext or return it in GET. Preserve lock order and native ACTIVE uniqueness.
+5. Extend allowedActions for handover/return and verify current-day physical restrictions and effective overdue/no-show behavior. Retain subsequent confirmed reservations when another booking is overdue; no automatic extension or same-day turnover.
+6. Incrementally test crypto, role/state/expiry/cooldown/budget boundaries, replay, concurrent verification, ACTIVE uniqueness, early/late return, rollback, contact privacy and calendar behavior with real PostgreSQL.
+7. Implement only essential verification frontend after backend verification. Display generated plaintext transiently to authorized actor; clear it on navigation/session/state change and expiry; never persist/log. Reuse existing mutation safety, booking details and auth utilities; no external code delivery, review flow or final polish.
+8. Run regression, manual two-account end-to-end verification, update tracker and commit. Phase 10 is final frontend integration and UI/UX polishing; Phase 11 handles review/notification/background jobs.
 
 Keep implementations concise, readable and interview-ready. Reuse existing infrastructure and avoid unnecessary refactoring or dependencies. Do not sacrifice security, database constraints or concurrency correctness for shorter code.
 

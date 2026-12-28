@@ -7,6 +7,7 @@ import type {
     approveBookingSchema,
     rejectBookingSchema,
     cancelBookingSchema,
+    verifyVerificationCodeBodySchema,
 } from "./booking.validators.js";
 
 import type {
@@ -173,4 +174,16 @@ export interface BookingDetailDto extends BookingSummaryDto {
     otherPartyContact: SharedContact | null;
     allowedActions: BookingAction[];
     reviewed: boolean;
+}
+
+export type VerifyVerificationCodeInput = z.infer<
+    typeof verifyVerificationCodeBodySchema
+>;
+
+export type VerificationOperation = "HANDOVER" | "RETURN";
+
+export interface GeneratedVerificationCodeDto {
+    operation: VerificationOperation;
+    code: string;
+    expiresAt: string;
 }

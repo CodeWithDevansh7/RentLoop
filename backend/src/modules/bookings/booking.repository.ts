@@ -9,6 +9,7 @@ import type {
     SharedContact,
     BookingsQuery,
     BookingRoleFilter,
+    VerificationOperation,
 } from "./booking.types.js";
 
 import {
@@ -505,4 +506,105 @@ export function releaseBookingReservations(
             claimType: "RESERVATION",
         },
     });
+}
+
+
+// ====================
+// Verification challenges
+// ====================
+
+export function findVerificationChallenge(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    operation: VerificationOperation,
+) {
+    return tx.verificationCode.findUnique({
+        where: {
+            bookingId_operation: {
+                bookingId,
+                operation,
+            },
+        },
+    });
+}
+
+interface SaveVerificationChallengeInput {
+    bookingId: string;
+    operation: VerificationOperation;
+    generation: number;
+
+    verifierHmac: Uint8Array<ArrayBuffer>;
+
+    generatedAt: Date;
+    expiresAt: Date;
+
+    budgetWindowStartedAt: Date;
+    budgetFailedAttempts: number;
+}
+
+export function saveVerificationChallenge(
+    tx: Prisma.TransactionClient,
+    input: SaveVerificationChallengeInput,
+) {
+    const {
+        bookingId,
+        operation,
+        ...challenge
+    } = input;
+
+    const data = {
+        ...challenge,
+        consumedAt: null,
+        failedAttempts: 0,
+    };
+
+    return tx.verificationCode.upsert({
+        where: {
+            bookingId_operation: {
+                bookingId,
+                operation,
+            },
+        },
+
+        create: {
+            bookingId,
+            operation,
+            ...data,
+        },
+
+        update: data,
+    });
+}
+
+type VerificationChallengeUpdate = Pick<
+    Prisma.VerificationCodeUpdateManyMutationInput,
+    | "failedAttempts"
+    | "budgetFailedAttempts"
+    | "budgetWindowStartedAt"
+    | "consumedAt"
+>;
+
+export async function updateVerificationChallenge(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    operation: VerificationOperation,
+    generation: number,
+    data: VerificationChallengeUpdate,
+): Promise<void> {
+    const result = await tx.verificationCode.updateMany({
+        where: {
+            bookingId,
+            operation,
+            generation,
+            consumedAt: null,
+        },
+
+        data,
+    });
+
+    if (result.count !== 1) {
+        throw new Error(
+            "Verification challenge update count mismatch"
+        );
+    }
 }

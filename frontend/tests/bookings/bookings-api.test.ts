@@ -187,4 +187,30 @@ describe("Bookings API client", () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+        [409, "BOOKING_CONFLICT"],
+        [409, "BOOKING_EXPIRED"],
+        [409, "INVALID_STATE"],
+        [409, "CONTACT_CHANGED"],
+        [409, "CONTACT_UNAVAILABLE"],
+        [409, "LISTING_UNAVAILABLE"],
+        [503, "TEMPORARILY_UNAVAILABLE"],
+    ])("propagates %i %s without retrying approveBooking", async (status, code) => {
+        fetchMock.mockResolvedValueOnce(
+            Response.json(
+                {
+                    success: false,
+                    error: { code, message: code },
+                },
+                { status }
+            )
+        );
+
+        await expect(
+            approveBooking(BOOKING_ID, { contactMethods: ["EMAIL"] })
+        ).rejects.toMatchObject({ status, code });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
 });

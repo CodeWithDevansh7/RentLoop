@@ -2,8 +2,12 @@ import { describe, it, expect } from "vitest";
 
 import {
     BOOKING_STATUS_BADGE_CLASS,
+    MAX_BOOKING_REASON_LENGTH,
     areBookingFiltersCompatible,
+    buildApproveBookingPayload,
+    buildCancelBookingPayload,
     buildCreateBookingPayload,
+    buildRejectBookingPayload,
     canDisplaySharedContact,
     estimateBookingTotal,
     formatBookingApiError,
@@ -17,6 +21,7 @@ import {
     getSafeEmailHref,
     getSafePhoneHref,
     getUnavailableDates,
+    getVisibleBookingActions,
     isAmbiguousBookingError,
     isTerminalBookingStatus,
     parseBookingLimit,
@@ -24,7 +29,9 @@ import {
     parseBookingRoleFilter,
     parseBookingStatusFilter,
     parseBookingsQueryFromSearchParams,
+    shouldRefreshBookingAfterError,
     validateBookingDateRange,
+    validateBookingReason,
     validateContactMethods,
 } from "../../src/features/bookings/booking-utils";
 import {
@@ -328,5 +335,90 @@ describe("Booking presentation, IST formatting, and contact visibility", () => {
         expect(getSafePhoneHref("+919876543210")).toBe("tel:+919876543210");
         expect(getSafePhoneHref("9876543210")).toBeNull();
         expect(getSafePhoneHref("tel:invalid")).toBeNull();
+    });
+});
+
+describe("Booking actions, reasons, and mutation safety", () => {
+    it("derives visible actions strictly from backend allowedActions", () => {
+        expect(getVisibleBookingActions([])).toEqual({
+            canApprove: false,
+            canReject: false,
+            canCancel: false,
+        });
+
+        expect(getVisibleBookingActions(["APPROVE", "REJECT"])).toEqual({
+            canApprove: true,
+            canReject: true,
+            canCancel: false,
+        });
+
+        expect(getVisibleBookingActions(["CANCEL"])).toEqual({
+            canApprove: false,
+            canReject: false,
+            canCancel: true,
+        });
+
+        expect(
+            getVisibleBookingActions(["GENERATE_HANDOVER", "REVIEW"])
+        ).toEqual({
+            canApprove: false,
+            canReject: false,
+            canCancel: false,
+        });
+    });
+
+    it("validates optional vs required booking reasons and max length", () => {
+        expect(validateBookingReason("", false)).toBeNull();
+        expect(validateBookingReason("   ", false)).toBeNull();
+        expect(validateBookingReason("", true)).toContain("required");
+        expect(validateBookingReason("   ", true)).toContain("required");
+        expect(validateBookingReason("Schedule conflict", true)).toBeNull();
+        expect(
+            validateBookingReason("a".repeat(MAX_BOOKING_REASON_LENGTH), true)
+        ).toBeNull();
+        expect(
+            validateBookingReason("a".repeat(MAX_BOOKING_REASON_LENGTH + 1), false)
+        ).toContain("500");
+        expect(validateBookingReason("bad\0reason", false)).toContain("invalid");
+    });
+
+    it("builds strict approve, reject, and cancel payloads", () => {
+        expect(buildApproveBookingPayload(["EMAIL", "PHONE"])).toEqual({
+            contactMethods: ["EMAIL", "PHONE"],
+        });
+
+        expect(buildRejectBookingPayload("")).toEqual({});
+        expect(buildRejectBookingPayload("   ")).toEqual({});
+        expect(buildRejectBookingPayload("  Busy  ")).toEqual({
+            reason: "Busy",
+        });
+
+        expect(buildCancelBookingPayload("")).toEqual({});
+        expect(buildCancelBookingPayload("   ")).toEqual({});
+        expect(buildCancelBookingPayload("  Emergency  ")).toEqual({
+            reason: "Emergency",
+        });
+    });
+
+    it("formats CONTACT_CHANGED and BOOKING_EXPIRED and flags refresh-required errors", () => {
+        const contactChanged = new ApiError(409, "CONTACT_CHANGED", "changed");
+        expect(formatBookingApiError(contactChanged, "fallback")).toContain(
+            "cancel this request and submit a new one"
+        );
+        expect(shouldRefreshBookingAfterError(contactChanged)).toBe(true);
+
+        const expired = new ApiError(409, "BOOKING_EXPIRED", "");
+        expect(formatBookingApiError(expired, "fallback")).toContain("deadline");
+        expect(shouldRefreshBookingAfterError(expired)).toBe(true);
+
+        const invalidState = new ApiError(409, "INVALID_STATE", "");
+        expect(shouldRefreshBookingAfterError(invalidState)).toBe(true);
+
+        expect(shouldRefreshBookingAfterError(new TypeError("offline"))).toBe(
+            true
+        );
+
+        const validation = new ApiError(400, "VALIDATION_ERROR", "bad");
+        expect(shouldRefreshBookingAfterError(validation)).toBe(false);
     });
 });
