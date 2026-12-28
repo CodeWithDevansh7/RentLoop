@@ -33,6 +33,10 @@ import {
     approveBooking,
     rejectBooking,
     cancelBooking,
+    generateHandoverCode,
+    verifyHandoverCode,
+    generateReturnCode,
+    verifyReturnCode,
 } from "../../../src/modules/bookings/booking.service.js";
 
 import {
@@ -56,6 +60,10 @@ import {
 import {
     isNamedUniqueConstraintError,
 } from "../../../src/utils/database-error.js";
+
+import {
+    createVerificationHmac,
+} from "../../../src/modules/verification/verification-code.js";
 
 let ownerId: string;
 let borrowerId: string;
@@ -189,6 +197,14 @@ afterEach(async () => {
         await prisma.calendarClaim.deleteMany({
             where: {
                 listingId,
+            },
+        });
+
+        await prisma.verificationCode.deleteMany({
+            where: {
+                booking: {
+                    listingId,
+                },
             },
         });
 
@@ -2581,6 +2597,18 @@ describe("Booking HTTP security and lifecycle", () => {
             request(app).post(`${base}/${id}/reject`).send({}),
 
             request(app).post(`${base}/${id}/cancel`).send({}),
+
+            request(app).post(`${base}/${id}/handover/code`).send({}),
+
+            request(app).post(`${base}/${id}/handover/verify`).send({
+                code: "123456",
+            }),
+
+            request(app).post(`${base}/${id}/return/code`).send({}),
+
+            request(app).post(`${base}/${id}/return/verify`).send({
+                code: "123456",
+            }),
         ]);
 
         for (const response of responses) {
@@ -2958,5 +2986,1108 @@ it("waits for concurrent profile update before validating consent", async () => 
             statusCode: 409,
             code: "CONTACT_CHANGED",
         },
+    });
+});
+
+
+// ====================
+// Phase 9 — Rental lifecycle
+// ====================
+
+async function confirmRental(
+    startOffset = 0,
+    endOffset = 2,
+    renterId = borrowerId,
+) {
+    const booking = await createBooking(
+        renterId,
+        bookingInput(startOffset, endOffset)
+    );
+
+    return approveBooking(
+        ownerId,
+        booking.id,
+        { contactMethods: ["EMAIL"] }
+    );
+}
+
+async function activateRental(
+    startOffset = 0,
+    endOffset = 2,
+) {
+    const booking = await confirmRental(
+        startOffset,
+        endOffset
+    );
+
+    const challenge = await generateHandoverCode(
+        borrowerId,
+        booking.id
+    );
+
+    return verifyHandoverCode(
+        ownerId,
+        booking.id,
+        { code: challenge.code }
+    );
+}
+
+function getChallenge(
+    bookingId: string,
+    operation: "HANDOVER" | "RETURN" = "HANDOVER",
+) {
+    return prisma.verificationCode.findUniqueOrThrow({
+        where: {
+            bookingId_operation: {
+                bookingId,
+                operation,
+            },
+        },
+    });
+}
+
+function wrongCode(code: string): string {
+    return code === "000000"
+        ? "111111"
+        : "000000";
+}
+
+// Control logical action time while retaining real
+// PostgreSQL transactions and constraints.
+
+function lifecycleClock(now: Date) {
+    return {
+        now,
+        today: new Date(
+            now.getTime() + 330 * 60_000
+        ).toISOString().slice(0, 10),
+    };
+}
+
+
+describe("Verification security", () => {
+
+    it("enforces participant roles and hides private bookings", async () => {
+        const booking = await confirmRental();
+
+        await expect(
+            generateHandoverCode(ownerId, booking.id)
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            code: "FORBIDDEN",
+        });
+
+        await expect(
+            generateHandoverCode(
+                otherBorrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 404,
+            code: "NOT_FOUND",
+        });
+
+        const generated = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        await expect(
+            verifyHandoverCode(
+                borrowerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+        });
+
+        await expect(
+            verifyHandoverCode(
+                otherBorrowerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 404,
+        });
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            failedAttempts: 0,
+            budgetFailedAttempts: 0,
+            consumedAt: null,
+        });
+    });
+
+
+    it("persists eligible failed guesses across HTTP errors", async () => {
+        const booking = await confirmRental();
+
+        const borrowerLogin = await loginFor(borrowerId);
+        const lenderLogin = await loginFor(ownerId);
+
+        const base = `/api/v1/bookings/${booking.id}`;
+
+        // Generation must accept an omitted body.
+        const generated = await request(app)
+            .post(`${base}/handover/code`)
+            .set("Origin", env.APP_ORIGIN)
+            .set("X-CSRF-Token", borrowerLogin.csrfToken)
+            .set("Cookie", bookingCookie(borrowerLogin));
+
+        expect(generated.status).toBe(200);
+
+        expect(generated.headers["cache-control"])
+            .toContain("no-store");
+
+        const code: string = generated.body.data.code;
+
+        expect(code).toMatch(/^[0-9]{6}$/);
+
+        const malformed = await bookingPost(
+            `${base}/handover/verify`,
+            lenderLogin,
+            { code: "123" }
+        );
+
+        expect(malformed.status).toBe(400);
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            failedAttempts: 0,
+            budgetFailedAttempts: 0,
+        });
+
+        const incorrect = await bookingPost(
+            `${base}/handover/verify`,
+            lenderLogin,
+            { code: wrongCode(code) }
+        );
+
+        expect(incorrect.status).toBe(400);
+        expect(incorrect.body.error.code)
+            .toBe("INVALID_CODE");
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            failedAttempts: 1,
+            budgetFailedAttempts: 1,
+            consumedAt: null,
+        });
+
+        const detail = await request(app)
+            .get(base)
+            .set("Cookie", bookingCookie(borrowerLogin));
+
+        expect(detail.status).toBe(200);
+
+        for (const field of [
+            "code",
+            "verifierHmac",
+            "failedAttempts",
+            "budgetFailedAttempts",
+            "generation",
+            "verificationCodes",
+        ]) {
+            expect(detail.body.data)
+                .not.toHaveProperty(field);
+        }
+    });
+
+
+    it("enforces cooldown and invalidates the previous generation", async () => {
+        const booking = await confirmRental();
+
+        const first = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        const current = await getChallenge(booking.id);
+
+        const clockSpy = vi.spyOn(
+            listingTransaction,
+            "readDatabaseClock"
+        );
+
+        clockSpy.mockResolvedValue(
+            lifecycleClock(
+                new Date(
+                    current.generatedAt.getTime() + 59_999
+                )
+            )
+        );
+
+        await expect(
+            generateHandoverCode(
+                borrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 429,
+            code: "CODE_COOLDOWN",
+            details: {
+                retryAfterSeconds: 1,
+            },
+        });
+
+        const login = await loginFor(borrowerId);
+
+        const cooldown = await bookingPost(
+            `/api/v1/bookings/${booking.id}/handover/code`,
+            login,
+            {}
+        );
+
+        expect(cooldown.status).toBe(429);
+        expect(cooldown.headers["retry-after"]).toBe("1");
+
+        // Regeneration is permitted at exactly 60 seconds.
+        clockSpy.mockResolvedValue(
+            lifecycleClock(
+                new Date(
+                    current.generatedAt.getTime() + 60_000
+                )
+            )
+        );
+
+        const second = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        expect(second.code).not.toBe(first.code);
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            generation: 2,
+            failedAttempts: 0,
+            budgetFailedAttempts: 0,
+        });
+
+        await expect(
+            verifyHandoverCode(
+                ownerId,
+                booking.id,
+                { code: first.code }
+            )
+        ).rejects.toMatchObject({
+            code: "INVALID_CODE",
+        });
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            failedAttempts: 1,
+            budgetFailedAttempts: 1,
+        });
+    });
+
+
+    it("rejects the code exactly at its expiry deadline", async () => {
+        const booking = await confirmRental();
+
+        const generated = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        vi.spyOn(
+            listingTransaction,
+            "readDatabaseClock"
+        ).mockResolvedValue(
+            lifecycleClock(
+                new Date(generated.expiresAt)
+            )
+        );
+
+        await expect(
+            verifyHandoverCode(
+                ownerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "CODE_EXPIRED",
+        });
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            failedAttempts: 0,
+            budgetFailedAttempts: 0,
+            consumedAt: null,
+        });
+    });
+
+
+    it("enforces five attempts per generation and fifteen per fixed window", async () => {
+        const booking = await activateRental();
+
+        let generated = await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        const initial = await getChallenge(
+            booking.id,
+            "RETURN"
+        );
+
+        const windowStart =
+            initial.budgetWindowStartedAt.getTime();
+
+        const clockSpy = vi.spyOn(
+            listingTransaction,
+            "readDatabaseClock"
+        );
+
+        for (let generation = 1; generation <= 3; generation++) {
+
+            const current = await getChallenge(
+                booking.id,
+                "RETURN"
+            );
+
+            clockSpy.mockResolvedValue(
+                lifecycleClock(current.generatedAt)
+            );
+
+            expect(current.generation)
+                .toBe(generation);
+
+            for (let attempt = 1; attempt <= 5; attempt++) {
+
+                await expect(
+                    verifyReturnCode(
+                        borrowerId,
+                        booking.id,
+                        {
+                            code: wrongCode(generated.code),
+                        }
+                    )
+                ).rejects.toMatchObject({
+                    statusCode: attempt === 5 ? 429 : 400,
+
+                    code: attempt === 5
+                        ? "CODE_ATTEMPTS_EXHAUSTED"
+                        : "INVALID_CODE",
+                });
+            }
+
+            // Even the correct code is blocked after
+            // this generation's attempt budget is exhausted.
+
+            await expect(
+                verifyReturnCode(
+                    borrowerId,
+                    booking.id,
+                    { code: generated.code }
+                )
+            ).rejects.toMatchObject({
+                code: "CODE_ATTEMPTS_EXHAUSTED",
+            });
+
+            expect(
+                await getChallenge(booking.id, "RETURN")
+            ).toMatchObject({
+                failedAttempts: 5,
+                budgetFailedAttempts: generation * 5,
+                consumedAt: null,
+            });
+
+            if (generation < 3) {
+                clockSpy.mockResolvedValue(
+                    lifecycleClock(
+                        new Date(
+                            current.generatedAt.getTime() +
+                            60_000
+                        )
+                    )
+                );
+
+                generated = await generateReturnCode(
+                    ownerId,
+                    booking.id
+                );
+            }
+        }
+
+        // The budget cannot reset one millisecond early.
+
+        clockSpy.mockResolvedValue(
+            lifecycleClock(
+                new Date(windowStart + 86_400_000 - 1)
+            )
+        );
+
+        await expect(
+            generateReturnCode(
+                ownerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            code: "CODE_ATTEMPTS_EXHAUSTED",
+        });
+
+        // Exactly 24 hours: regeneration becomes possible.
+
+        clockSpy.mockResolvedValue(
+            lifecycleClock(
+                new Date(windowStart + 86_400_000)
+            )
+        );
+
+        await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        expect(
+            await getChallenge(booking.id, "RETURN")
+        ).toMatchObject({
+            generation: 4,
+            failedAttempts: 0,
+            budgetFailedAttempts: 0,
+        });
+    });
+});
+
+
+describe("Handover lifecycle integrity", () => {
+
+    it("rejects handover before start and reconciles no-show expiry", async () => {
+        const booking = await confirmRental(1, 3);
+
+        await expect(
+            generateHandoverCode(
+                borrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            code: "INVALID_STATE",
+        });
+
+        vi.spyOn(
+            listingTransaction,
+            "readDatabaseClock"
+        ).mockResolvedValue(
+            lifecycleClock(
+                new Date(`${day(4)}T12:00:00+05:30`)
+            )
+        );
+
+        await expect(
+            generateHandoverCode(
+                borrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            code: "BOOKING_EXPIRED",
+        });
+
+        expect(
+            await prisma.booking.findUniqueOrThrow({
+                where: { id: booking.id },
+            })
+        ).toMatchObject({
+            status: "EXPIRED",
+            closedReason: "NO_SHOW",
+            borrowerContactEmail: null,
+            lenderContactEmail: null,
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: { bookingId: booking.id },
+            })
+        ).toBe(0);
+    });
+
+
+    it("allows concurrent verification to succeed only once", async () => {
+        const booking = await confirmRental();
+
+        const generated = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        const input = { code: generated.code };
+
+        const [first, second] =
+            await raceListingWriters(
+                () => verifyHandoverCode(
+                    ownerId,
+                    booking.id,
+                    input
+                ),
+
+                () => verifyHandoverCode(
+                    ownerId,
+                    booking.id,
+                    input
+                )
+            );
+
+        expect(first.status).toBe("fulfilled");
+
+        expect(second).toMatchObject({
+            status: "rejected",
+            reason: {
+                statusCode: 409,
+                code: "INVALID_STATE",
+            },
+        });
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            consumedAt: expect.any(Date),
+            failedAttempts: 0,
+        });
+
+        expect(
+            await prisma.booking.count({
+                where: {
+                    listingId,
+                    status: "ACTIVE",
+                },
+            })
+        ).toBe(1);
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: { bookingId: booking.id },
+            })
+        ).toBe(3);
+    });
+
+
+    it("rolls back code consumption if activation fails", async () => {
+        const booking = await confirmRental();
+
+        const generated = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        vi.spyOn(
+            bookingRepository,
+            "activateConfirmedBooking"
+        ).mockRejectedValueOnce(
+            new Error("Injected activation failure")
+        );
+
+        await expect(
+            verifyHandoverCode(
+                ownerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toThrow("Injected activation failure");
+
+        expect(
+            await getChallenge(booking.id)
+        ).toMatchObject({
+            consumedAt: null,
+        });
+
+        expect(
+            await prisma.booking.findUniqueOrThrow({
+                where: { id: booking.id },
+            })
+        ).toMatchObject({
+            status: "CONFIRMED",
+            actualHandoverAt: null,
+        });
+
+        const result = await verifyHandoverCode(
+            ownerId,
+            booking.id,
+            { code: generated.code }
+        );
+
+        expect(result.status).toBe("ACTIVE");
+    });
+
+
+    it("prevents competing handovers across adjacent rental days", async () => {
+        const first = await confirmRental(0, 0);
+
+        const second = await confirmRental(
+            1,
+            2,
+            otherBorrowerId
+        );
+
+        const firstCode = await generateHandoverCode(
+            borrowerId,
+            first.id
+        );
+
+        const firstChallenge = await getChallenge(first.id);
+
+        const nextDay = new Date(
+            `${day(1)}T00:00:00+05:30`
+        );
+
+        // Seed a valid next-day challenge to isolate
+        // the verification race across an IST boundary.
+
+        const secondCode = "123456";
+
+        const secret = Buffer.from(
+            env.VERIFICATION_SECRET,
+            "hex"
+        );
+
+        await prisma.verificationCode.create({
+            data: {
+                bookingId: second.id,
+                operation: "HANDOVER",
+                generation: 1,
+
+                verifierHmac: new Uint8Array(
+                    createVerificationHmac(
+                        secret,
+                        {
+                            bookingId: second.id,
+                            operation: "HANDOVER",
+                            generation: 1,
+                        },
+                        secondCode
+                    )
+                ),
+
+                generatedAt: nextDay,
+
+                expiresAt: new Date(
+                    nextDay.getTime() + 600_000
+                ),
+
+                budgetWindowStartedAt: nextDay,
+            },
+        });
+
+        const clockSpy = vi.spyOn(
+            listingTransaction,
+            "readDatabaseClock"
+        );
+
+        clockSpy
+            .mockResolvedValueOnce(
+                lifecycleClock(firstChallenge.generatedAt)
+            )
+            .mockResolvedValueOnce(
+                lifecycleClock(nextDay)
+            );
+
+        const [a, b] = await raceListingWriters(
+            () => verifyHandoverCode(
+                ownerId,
+                first.id,
+                { code: firstCode.code }
+            ),
+
+            () => verifyHandoverCode(
+                ownerId,
+                second.id,
+                { code: secondCode }
+            )
+        );
+
+        expect(a.status).toBe("fulfilled");
+
+        expect(b).toMatchObject({
+            status: "rejected",
+            reason: {
+                code: "ACTIVE_RENTAL_EXISTS",
+            },
+        });
+
+        clockSpy.mockResolvedValue(
+            lifecycleClock(nextDay)
+        );
+
+        const blocked = await getBookingDetail(
+            otherBorrowerId,
+            second.id
+        );
+
+        expect(blocked.status).toBe("CONFIRMED");
+        expect(blocked.allowedActions).toEqual(["CANCEL"]);
+
+        expect(
+            await getChallenge(second.id)
+        ).toMatchObject({
+            failedAttempts: 0,
+            consumedAt: null,
+        });
+
+        const returnCode = await generateReturnCode(
+            ownerId,
+            first.id
+        );
+
+        await verifyReturnCode(
+            borrowerId,
+            first.id,
+            { code: returnCode.code }
+        );
+
+        // Returning the previous rental must not permit
+        // another handover on the same IST day.
+
+        await expect(
+            verifyHandoverCode(
+                ownerId,
+                second.id,
+                { code: secondCode }
+            )
+        ).rejects.toMatchObject({
+            code: "TURNOVER_UNAVAILABLE",
+        });
+
+        expect(
+            await getChallenge(second.id)
+        ).toMatchObject({
+            failedAttempts: 0,
+            consumedAt: null,
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: { bookingId: second.id },
+            })
+        ).toBe(2);
+
+        // The subsequent booking remains intact and can
+        // proceed on the following scheduled day.
+
+        clockSpy.mockResolvedValue(
+            lifecycleClock(
+                new Date(`${day(2)}T12:00:00+05:30`)
+            )
+        );
+
+        const regenerated = await generateHandoverCode(
+            otherBorrowerId,
+            second.id
+        );
+
+        const activated = await verifyHandoverCode(
+            ownerId,
+            second.id,
+            { code: regenerated.code }
+        );
+
+        expect(activated.status).toBe("ACTIVE");
+    });
+});
+
+
+describe("Return lifecycle integrity", () => {
+
+    it.each([0, 2, 3])(
+        "completes return on offset %i without changing the quote",
+        async returnOffset => {
+
+            const booking = await activateRental();
+
+            const actualHandover = new Date(
+                booking.actualHandoverAt!
+            );
+
+            const now = returnOffset === 0
+                ? actualHandover
+                : new Date(
+                    `${day(returnOffset)}T12:00:00+05:30`
+                );
+
+            vi.spyOn(
+                listingTransaction,
+                "readDatabaseClock"
+            ).mockResolvedValue(lifecycleClock(now));
+
+            const generated = await generateReturnCode(
+                ownerId,
+                booking.id
+            );
+
+            const completed = await verifyReturnCode(
+                borrowerId,
+                booking.id,
+                { code: generated.code }
+            );
+
+            expect(completed).toMatchObject({
+                status: "COMPLETED",
+
+                actualReturnAt: now.toISOString(),
+                closedAt: now.toISOString(),
+
+                startDate: booking.startDate,
+                endDate: booking.endDate,
+                dailyPrice: booking.dailyPrice,
+                totalPrice: booking.totalPrice,
+
+                otherPartyContact: null,
+                overdue: false,
+                allowedActions: [],
+            });
+
+            const stored =
+                await prisma.booking.findUniqueOrThrow({
+                    where: { id: booking.id },
+                });
+
+            expect(stored).toMatchObject({
+                borrowerContactEmail: null,
+                borrowerContactPhone: null,
+                lenderContactEmail: null,
+                lenderContactPhone: null,
+            });
+
+            const claims = await prisma.calendarClaim.findMany({
+                where: {
+                    bookingId: booking.id,
+                },
+
+                orderBy: {
+                    claimDate: "asc",
+                },
+            });
+
+            const expectedDates = Array.from(
+                {
+                    length: Math.min(returnOffset + 1, 3),
+                },
+                (_, index) => day(index)
+            );
+
+            expect(
+                claims.map(
+                    claim => formatDateOnly(claim.claimDate)
+                )
+            ).toEqual(expectedDates);
+
+            expect(
+                await getChallenge(booking.id, "RETURN")
+            ).toMatchObject({
+                consumedAt: now,
+            });
+        }
+    );
+
+
+    it("allows return while listing is paused", async () => {
+        const booking = await activateRental();
+
+        await prisma.listing.update({
+            where: { id: listingId },
+            data: { status: "PAUSED" },
+        });
+
+        const generated = await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        const completed = await verifyReturnCode(
+            borrowerId,
+            booking.id,
+            { code: generated.code }
+        );
+
+        expect(completed.status).toBe("COMPLETED");
+        expect(completed.listing.status).toBe("PAUSED");
+    });
+
+
+    it("enforces return-specific roles and operation isolation", async () => {
+        const booking = await confirmRental();
+
+        const handover = await generateHandoverCode(
+            borrowerId,
+            booking.id
+        );
+
+        await verifyHandoverCode(
+            ownerId,
+            booking.id,
+            { code: handover.code }
+        );
+
+        await expect(
+            generateReturnCode(
+                borrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+        });
+
+        await expect(
+            generateReturnCode(
+                otherBorrowerId,
+                booking.id
+            )
+        ).rejects.toMatchObject({
+            statusCode: 404,
+        });
+
+        const generated = await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        await expect(
+            verifyReturnCode(
+                ownerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toMatchObject({
+            statusCode: 403,
+        });
+
+        expect(generated.code).not.toBe(handover.code);
+
+        await expect(
+            verifyReturnCode(
+                borrowerId,
+                booking.id,
+                { code: handover.code }
+            )
+        ).rejects.toMatchObject({
+            code: "INVALID_CODE",
+        });
+
+        expect(
+            await getChallenge(booking.id, "RETURN")
+        ).toMatchObject({
+            failedAttempts: 1,
+            budgetFailedAttempts: 1,
+            consumedAt: null,
+        });
+    });
+
+
+    it("prevents concurrent return verification and replay", async () => {
+        const booking = await activateRental();
+
+        const generated = await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        const input = { code: generated.code };
+
+        const [first, second] =
+            await raceListingWriters(
+                () => verifyReturnCode(
+                    borrowerId,
+                    booking.id,
+                    input
+                ),
+
+                () => verifyReturnCode(
+                    borrowerId,
+                    booking.id,
+                    input
+                )
+            );
+
+        expect(first.status).toBe("fulfilled");
+
+        expect(second).toMatchObject({
+            status: "rejected",
+            reason: {
+                code: "INVALID_STATE",
+            },
+        });
+
+        expect(
+            await prisma.booking.findUniqueOrThrow({
+                where: { id: booking.id },
+            })
+        ).toMatchObject({
+            status: "COMPLETED",
+        });
+
+        expect(
+            await getChallenge(booking.id, "RETURN")
+        ).toMatchObject({
+            consumedAt: expect.any(Date),
+            failedAttempts: 0,
+        });
+    });
+
+
+    it("rolls back completion and consumption when claim release fails", async () => {
+        const booking = await activateRental();
+
+        const generated = await generateReturnCode(
+            ownerId,
+            booking.id
+        );
+
+        vi.spyOn(
+            bookingRepository,
+            "releaseReservationsAfterReturn"
+        ).mockRejectedValueOnce(
+            new Error("Injected reservation release failure")
+        );
+
+        await expect(
+            verifyReturnCode(
+                borrowerId,
+                booking.id,
+                { code: generated.code }
+            )
+        ).rejects.toThrow(
+            "Injected reservation release failure"
+        );
+
+        const stored =
+            await prisma.booking.findUniqueOrThrow({
+                where: { id: booking.id },
+            });
+
+        expect(stored).toMatchObject({
+            status: "ACTIVE",
+            actualReturnAt: null,
+            closedAt: null,
+            borrowerContactEmail: expect.any(String),
+            lenderContactEmail: expect.any(String),
+        });
+
+        expect(
+            await getChallenge(booking.id, "RETURN")
+        ).toMatchObject({
+            consumedAt: null,
+        });
+
+        expect(
+            await prisma.calendarClaim.count({
+                where: { bookingId: booking.id },
+            })
+        ).toBe(3);
+
+        const completed = await verifyReturnCode(
+            borrowerId,
+            booking.id,
+            { code: generated.code }
+        );
+
+        expect(completed.status).toBe("COMPLETED");
     });
 });
