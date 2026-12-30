@@ -338,7 +338,7 @@ export function BookingActionsPanel({
             {verificationRequired && (
                 <div
                     role="alert"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                 >
                     <span>
                         The booking state could not be confirmed or has changed. Refresh to verify the latest status before taking another action.

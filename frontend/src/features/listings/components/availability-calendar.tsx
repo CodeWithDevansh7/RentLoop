@@ -25,33 +25,45 @@ const DAY_STATE_STYLES: Record<
 > = {
     AVAILABLE: {
         label: "Available",
-        cellClass: "border-green-300 bg-green-50 text-green-900",
-        swatchClass: "border-green-400 bg-green-100",
+        cellClass:
+            "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
+        swatchClass:
+            "border-green-400 bg-green-100 dark:border-green-700 dark:bg-green-900/70",
     },
     RESERVED: {
         label: "Reserved",
-        cellClass: "border-red-300 bg-red-50 text-red-900",
-        swatchClass: "border-red-400 bg-red-100",
+        cellClass:
+            "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200",
+        swatchClass:
+            "border-red-400 bg-red-100 dark:border-red-700 dark:bg-red-900/70",
     },
     BLOCKED: {
         label: "Blocked",
-        cellClass: "border-amber-300 bg-amber-50 text-amber-900",
-        swatchClass: "border-amber-400 bg-amber-100",
+        cellClass:
+            "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+        swatchClass:
+            "border-amber-400 bg-amber-100 dark:border-amber-700 dark:bg-amber-900/70",
     },
     PAST: {
         label: "Past",
-        cellClass: "border-gray-200 bg-gray-100 text-gray-500",
-        swatchClass: "border-gray-300 bg-gray-200",
+        cellClass:
+            "border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-500",
+        swatchClass:
+            "border-zinc-300 bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800",
     },
     PHYSICALLY_UNAVAILABLE: {
         label: "Physically Unavailable",
-        cellClass: "border-orange-300 bg-orange-50 text-orange-900",
-        swatchClass: "border-orange-400 bg-orange-100",
+        cellClass:
+            "border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-200",
+        swatchClass:
+            "border-orange-400 bg-orange-100 dark:border-orange-700 dark:bg-orange-900/70",
     },
     UNAVAILABLE: {
         label: "Unavailable",
-        cellClass: "border-purple-300 bg-purple-50 text-purple-900",
-        swatchClass: "border-purple-400 bg-purple-100",
+        cellClass:
+            "border-purple-300 bg-purple-50 text-purple-900 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-200",
+        swatchClass:
+            "border-purple-400 bg-purple-100 dark:border-purple-700 dark:bg-purple-900/70",
     },
 };
 
@@ -223,7 +235,7 @@ export function AvailabilityCalendar({
             {data?.currentlyOverdue && (
                 <div
                     role="alert"
-                    className="flex items-start gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900"
+                    className="flex items-start gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900 dark:border-orange-800 dark:bg-orange-950/50 dark:text-orange-200"
                 >
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <p>

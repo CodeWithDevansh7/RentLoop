@@ -26,9 +26,12 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 ];
 
 const STATUS_BADGE_CLASS: Record<ListingStatus, string> = {
-    PUBLISHED: "border-green-300 bg-green-50 text-green-900",
-    PAUSED: "border-amber-300 bg-amber-50 text-amber-900",
-    ARCHIVED: "border-gray-300 bg-gray-100 text-gray-700",
+    PUBLISHED:
+        "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
+    PAUSED:
+        "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+    ARCHIVED:
+        "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300",
 };
 
 function parseStatusFilter(value: string | null): StatusFilter {
@@ -270,7 +273,7 @@ export default function MyListingsPage() {
                 {actionSuccess && (
                     <p
                         role="status"
-                        className="rounded-md border border-green-300 bg-green-50 px-4 py-2.5 text-sm text-green-900"
+                        className="rounded-md border border-green-300 bg-green-50 px-4 py-2.5 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200"
                     >
                         {actionSuccess}
                     </p>
@@ -483,7 +486,7 @@ export default function MyListingsPage() {
                                             <div
                                                 role="alertdialog"
                                                 aria-label={`Confirm ${pendingTransition.targetStatus === "PAUSED" ? "pause" : "archive"}`}
-                                                className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+                                                className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                                             >
                                                 {pendingTransition.targetStatus === "PAUSED" ? (
                                                     <p>

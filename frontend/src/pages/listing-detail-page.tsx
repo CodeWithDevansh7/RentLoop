@@ -17,9 +17,12 @@ import {
 } from "@/features/listings/listing-utils";
 
 const STATUS_BADGE_CLASS = {
-    PUBLISHED: "border-green-300 bg-green-50 text-green-900",
-    PAUSED: "border-amber-300 bg-amber-50 text-amber-900",
-    ARCHIVED: "border-gray-300 bg-gray-100 text-gray-700",
+    PUBLISHED:
+        "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
+    PAUSED:
+        "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+    ARCHIVED:
+        "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300",
 };
 
 export default function ListingDetailPage() {

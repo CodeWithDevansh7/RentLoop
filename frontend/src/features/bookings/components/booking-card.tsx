@@ -53,7 +53,7 @@ export function BookingCard({ booking }: BookingCardProps) {
                     </span>
 
                     {booking.overdue && (
-                        <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2 py-0.5 font-medium text-red-900">
+                        <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2 py-0.5 font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
                             <AlertTriangle className="size-3" aria-hidden="true" />
                             Overdue
                         </span>
@@ -85,7 +85,7 @@ export function BookingCard({ booking }: BookingCardProps) {
                 </div>
 
                 {booking.status === "PENDING" && (
-                    <p className="flex items-center gap-1 text-xs text-amber-800">
+                    <p className="flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
                         <Clock className="size-3.5 shrink-0" aria-hidden="true" />
                         Approval expires: {formatIstTimestamp(booking.pendingExpiresAt)}
                     </p>

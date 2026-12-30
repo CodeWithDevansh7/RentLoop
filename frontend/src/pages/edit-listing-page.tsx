@@ -386,7 +386,7 @@ export default function EditListingPage() {
                                             </p>
                                         )}
                                         {metadataSuccess && (
-                                            <p role="status" className="text-sm text-green-700">
+                                            <p role="status" className="text-sm text-green-700 dark:text-green-400">
                                                 {metadataSuccess}
                                             </p>
                                         )}
@@ -432,7 +432,7 @@ export default function EditListingPage() {
                             )}
 
                             {gallerySuccess && (
-                                <p role="status" className="text-sm text-green-700">
+                                <p role="status" className="text-sm text-green-700 dark:text-green-400">
                                     {gallerySuccess}
                                 </p>
                             )}

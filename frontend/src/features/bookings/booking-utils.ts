@@ -211,13 +211,20 @@ const BOOKING_CLOSED_REASON_LABELS: Record<BookingClosedReason, string> = {
 };
 
 export const BOOKING_STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
-    PENDING: "border-amber-300 bg-amber-50 text-amber-900",
-    CONFIRMED: "border-blue-300 bg-blue-50 text-blue-900",
-    ACTIVE: "border-green-300 bg-green-50 text-green-900",
-    COMPLETED: "border-slate-300 bg-slate-100 text-slate-800",
-    REJECTED: "border-red-300 bg-red-50 text-red-900",
-    CANCELLED: "border-gray-300 bg-gray-100 text-gray-700",
-    EXPIRED: "border-orange-300 bg-orange-50 text-orange-900",
+    PENDING:
+        "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+    CONFIRMED:
+        "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200",
+    ACTIVE:
+        "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
+    COMPLETED:
+        "border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200",
+    REJECTED:
+        "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200",
+    CANCELLED:
+        "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300",
+    EXPIRED:
+        "border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-200",
 };
 
 export function formatBookingStatus(status: BookingStatus): string {

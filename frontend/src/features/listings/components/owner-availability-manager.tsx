@@ -227,7 +227,7 @@ export function OwnerAvailabilityManager({
                     <div
                         role="alertdialog"
                         aria-label="Confirm blocking dates"
-                        className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+                        className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                     >
                         <p>
                             Block <strong>{startDate}</strong> to <strong>{endDate}</strong>?
@@ -275,7 +275,7 @@ export function OwnerAvailabilityManager({
                 )}
 
                 {success && (
-                    <p role="status" className="text-sm text-green-700">
+                    <p role="status" className="text-sm text-green-700 dark:text-green-400">
                         {success}
                     </p>
                 )}

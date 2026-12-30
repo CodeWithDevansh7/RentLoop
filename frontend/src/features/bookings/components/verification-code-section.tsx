@@ -426,7 +426,7 @@ export function VerificationCodeSection({
                     </p>
 
                     {cooldownRemaining > 0 && (
-                        <p role="status" className="text-xs text-amber-800">
+                        <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
                             Wait {formatRetryAfterSeconds(cooldownRemaining)} before trying again.
                         </p>
                     )}
@@ -498,7 +498,7 @@ export function VerificationCodeSection({
                         <div
                             role="alertdialog"
                             aria-label={`Confirm ${verifyOp.toLowerCase()}`}
-                            className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+                            className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
                         >
                             <p>
                                 {verifyOp === "HANDOVER"
@@ -534,7 +534,7 @@ export function VerificationCodeSection({
                     )}
 
                     {cooldownRemaining > 0 && (
-                        <p role="status" className="text-xs text-amber-800">
+                        <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
                             Retry available in {formatRetryAfterSeconds(cooldownRemaining)}.
                         </p>
                     )}

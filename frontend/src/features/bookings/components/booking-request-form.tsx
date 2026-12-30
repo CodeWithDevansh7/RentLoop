@@ -366,7 +366,7 @@ export function BookingRequestForm({
                 )}
 
                 {!dateValidationError && availabilityCheck.status === "available" && (
-                    <p role="status" className="text-sm text-green-700">
+                    <p role="status" className="text-sm text-green-700 dark:text-green-400">
                         Selected dates are currently available.
                     </p>
                 )}

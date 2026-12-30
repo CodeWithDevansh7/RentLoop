@@ -2,7 +2,7 @@ import {
     useState,
 } from "react";
 
-import { Link } from "react-router-dom";
+import { AppHeader } from "../components/app-header";
 
 import {
     useAuth,
@@ -17,7 +17,7 @@ import type {
 } from "../features/auth/auth.types";
 
 export default function DashboardPage() {
-    const { state, logout } = useAuth();
+    const { state } = useAuth();
 
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
@@ -43,51 +43,11 @@ export default function DashboardPage() {
     }
 
     return (
-        <main className="mx-auto max-w-5xl space-y-8 px-6 py-12">
-            <header className="flex items-center justify-between gap-4">
-                <h1 className="text-3xl font-semibold">
-                    RentLoop
-                </h1>
+        <div className="min-h-screen bg-background">
+            <AppHeader />
 
-                <div className="flex items-center gap-3">
-                    <Link
-                        to="/marketplace"
-                        className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
-                    >
-                        Marketplace
-                    </Link>
-
-                    <Link
-                        to="/bookings"
-                        className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
-                    >
-                        Bookings
-                    </Link>
-
-                    <Link
-                        to="/my-listings"
-                        className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
-                    >
-                        My Listings
-                    </Link>
-
-                    <Link
-                        to="/listings/new"
-                        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                        Create Listing
-                    </Link>
-
-                    <button
-                        onClick={() => void logout()}
-                        className="rounded-md border px-4 py-2"
-                    >
-                        Logout
-                    </button>
-                </div>
-            </header>
-
-            <section className="space-y-4 rounded-xl border bg-card p-6">
+            <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
+                <section className="space-y-4 rounded-xl border bg-card p-6">
                 <div className="flex items-center gap-4">
                     <div className="grid size-14 place-items-center rounded-full bg-muted text-xl font-medium">
                         {user.name.charAt(0).toUpperCase()}
@@ -108,7 +68,7 @@ export default function DashboardPage() {
                     College: {user.college?.name}
                 </p>
 
-                <p className="text-sm text-green-600">
+                <p className="text-sm text-green-700 dark:text-green-400">
                     Authenticated and onboarding completed
                 </p>
 
@@ -126,6 +86,7 @@ export default function DashboardPage() {
                     </p>
                 )}
             </section>
-        </main>
+            </main>
+        </div>
     );
 }

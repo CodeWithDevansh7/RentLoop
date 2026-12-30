@@ -25,9 +25,12 @@ import {
 import { formatInr, formatStatus } from "@/features/listings/listing-utils";
 
 const LISTING_STATUS_BADGE_CLASS = {
-    PUBLISHED: "border-green-300 bg-green-50 text-green-900",
-    PAUSED: "border-amber-300 bg-amber-50 text-amber-900",
-    ARCHIVED: "border-gray-300 bg-gray-100 text-gray-700",
+    PUBLISHED:
+        "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
+    PAUSED:
+        "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200",
+    ARCHIVED:
+        "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300",
 };
 
 interface LocationState {
@@ -238,7 +241,7 @@ export default function BookingDetailPage() {
                         {justCreated && booking.status === "PENDING" && !actionSuccess && (
                             <div
                                 role="status"
-                                className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950"
+                                className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200"
                             >
                                 Booking request submitted. Status is{" "}
                                 <strong>{formatBookingStatus(booking.status)}</strong>.
@@ -249,7 +252,7 @@ export default function BookingDetailPage() {
                         {actionSuccess && (
                             <div
                                 role="status"
-                                className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950"
+                                className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-950 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200"
                             >
                                 {actionSuccess}
                             </div>
@@ -291,7 +294,7 @@ export default function BookingDetailPage() {
                                     </span>
 
                                     {booking.overdue && (
-                                        <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2 py-0.5 font-medium text-red-900">
+                                        <span className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-2 py-0.5 font-medium text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
                                             <AlertTriangle className="size-3" aria-hidden="true" />
                                             Overdue
                                         </span>
@@ -312,7 +315,7 @@ export default function BookingDetailPage() {
                         {booking.overdue && (
                             <div
                                 role="alert"
-                                className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+                                className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200"
                             >
                                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                                 <p>
