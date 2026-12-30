@@ -322,17 +322,46 @@ export default function EditListingPage() {
 
                 {!loading && listing && isOwner && !isArchived && (
                     <div className="space-y-6">
-                        <div className="space-y-1">
-                            <h1 className="text-2xl font-semibold tracking-tight">
-                                Edit Listing
-                            </h1>
-                            <p className="text-sm text-muted-foreground">
-                                Listing details and images are saved separately.
-                            </p>
+                        <div className="space-y-3">
+                            <div className="space-y-1">
+                                <h1 className="text-2xl font-semibold tracking-tight">
+                                    Edit Listing
+                                </h1>
+                                <p className="text-sm text-muted-foreground break-words">
+                                    {listing.title} · Listing details, images, and availability are saved separately.
+                                </p>
+                            </div>
+
+                            <nav
+                                aria-label="Edit listing sections"
+                                className="flex flex-wrap gap-2 text-xs"
+                            >
+                                <a
+                                    href="#listing-details"
+                                    className="rounded-md border bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                >
+                                    Listing details
+                                </a>
+                                <a
+                                    href="#listing-images"
+                                    className="rounded-md border bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                >
+                                    Images
+                                </a>
+                                <a
+                                    href="#listing-availability"
+                                    className="rounded-md border bg-card px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                >
+                                    Availability
+                                </a>
+                            </nav>
                         </div>
 
                         {/* Metadata editing section */}
-                        <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+                        <section
+                            id="listing-details"
+                            className="scroll-mt-6 space-y-4 rounded-lg border bg-card p-4 sm:p-6"
+                        >
                             <div>
                                 <h2 className="text-lg font-semibold">Listing details</h2>
                                 <p className="text-xs text-muted-foreground">
@@ -397,7 +426,10 @@ export default function EditListingPage() {
                         </section>
 
                         {/* Gallery management section */}
-                        <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+                        <section
+                            id="listing-images"
+                            className="scroll-mt-6 space-y-4 rounded-lg border bg-card p-4 sm:p-6"
+                        >
                             <div>
                                 <h2 className="text-lg font-semibold">Image gallery</h2>
                                 <p className="text-xs text-muted-foreground">
@@ -447,7 +479,7 @@ export default function EditListingPage() {
                                     }
                                     onClick={() => void handleSaveGallery()}
                                 >
-                                    {gallerySaving ? "Saving images..." : "Save gallery"}
+                                    {gallerySaving ? "Saving images..." : "Save images"}
                                 </Button>
 
                                 {galleryChanged && (
@@ -471,7 +503,9 @@ export default function EditListingPage() {
                         </section>
 
                         {/* Owner availability management section */}
-                        <OwnerAvailabilityManager listingId={listing.id} />
+                        <div id="listing-availability" className="scroll-mt-6">
+                            <OwnerAvailabilityManager listingId={listing.id} />
+                        </div>
                     </div>
                 )}
             </main>

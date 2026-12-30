@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
+import { SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getColleges } from "../listings-api";
@@ -44,6 +45,20 @@ export function MarketplaceFilters({
 }: MarketplaceFiltersProps) {
     const [draft, setDraft] = useState<MarketplaceFilterValues>(values);
     const [validationError, setValidationError] = useState("");
+    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+    const advancedFiltersId = useId();
+
+    const activeAdvancedCount = [
+        values.category,
+        values.collegeId,
+        values.minPrice,
+        values.maxPrice,
+        values.startDate,
+        values.endDate,
+        values.sort !== "newest" ? values.sort : "",
+    ].filter(Boolean).length;
+
+    const hasAnyActiveFilter = Boolean(values.q) || activeAdvancedCount > 0;
 
     // College search state reusing GET /api/v1/colleges.
     const [collegeSearch, setCollegeSearch] = useState("");
@@ -181,25 +196,66 @@ export function MarketplaceFilters({
             onSubmit={handleSubmit}
             className="space-y-4 rounded-lg border bg-card p-4"
         >
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Always-visible search row + mobile Filters toggle */}
+            <div className="flex flex-col gap-3 sm:grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
                 <div className="space-y-1.5 sm:col-span-2">
                     <label htmlFor="filter-q" className="text-sm font-medium">
                         Search title
                     </label>
-                    <input
-                        id="filter-q"
-                        type="search"
-                        maxLength={100}
-                        value={draft.q}
-                        onChange={(event) =>
-                            setDraft((prev) => ({ ...prev, q: event.target.value }))
-                        }
-                        placeholder="e.g. calculator, tripod, textbook"
-                        className={inputClass}
-                    />
+                    <div className="flex gap-2">
+                        <input
+                            id="filter-q"
+                            type="search"
+                            maxLength={100}
+                            value={draft.q}
+                            onChange={(event) =>
+                                setDraft((prev) => ({
+                                    ...prev,
+                                    q: event.target.value,
+                                }))
+                            }
+                            placeholder="e.g. calculator, tripod, textbook"
+                            className={inputClass}
+                        />
+                        <Button type="submit" className="shrink-0 sm:hidden">
+                            Search
+                        </Button>
+                    </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 sm:hidden">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-expanded={mobileFiltersOpen}
+                        aria-controls={advancedFiltersId}
+                        onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                    >
+                        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                        <span>
+                            {mobileFiltersOpen ? "Hide filters" : "Filters"}
+                            {activeAdvancedCount > 0
+                                ? ` (${activeAdvancedCount})`
+                                : ""}
+                        </span>
+                    </Button>
+
+                    {hasAnyActiveFilter && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleClear}
+                        >
+                            Clear filters
+                        </Button>
+                    )}
+                </div>
+
+                <div
+                    className={`${mobileFiltersOpen ? "block" : "hidden"} space-y-1.5 sm:block`}
+                >
                     <label htmlFor="filter-category" className="text-sm font-medium">
                         Category
                     </label>
@@ -231,7 +287,9 @@ export function MarketplaceFilters({
                     )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div
+                    className={`${mobileFiltersOpen ? "block" : "hidden"} space-y-1.5 sm:block`}
+                >
                     <label htmlFor="filter-sort" className="text-sm font-medium">
                         Sort by
                     </label>
@@ -253,7 +311,10 @@ export function MarketplaceFilters({
                 </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div
+                id={advancedFiltersId}
+                className={`${mobileFiltersOpen ? "grid" : "hidden"} gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-4`}
+            >
                 <div className="space-y-1.5 sm:col-span-2">
                     <label htmlFor="filter-college-search" className="text-sm font-medium">
                         College
@@ -410,7 +471,9 @@ export function MarketplaceFilters({
                 </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+                className={`${mobileFiltersOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 sm:flex`}
+            >
                 <Button type="submit">Apply filters</Button>
                 <Button type="button" variant="outline" onClick={handleClear}>
                     Clear filters

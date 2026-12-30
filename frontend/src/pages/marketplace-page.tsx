@@ -273,7 +273,7 @@ export default function MarketplacePage() {
 
                 {!loading && !error && listings.length > 0 && (
                     <section aria-label="Listings" className="space-y-6">
-                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {listings.map((listing) => (
                                 <ListingCard key={listing.id} listing={listing} />
                             ))}

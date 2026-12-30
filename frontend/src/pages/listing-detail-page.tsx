@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, MapPin, Star } from "lucide-react";
+import { ArrowLeft, ImageOff, MapPin, Pencil, Star } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
 import { AppHeader } from "@/components/app-header";
@@ -31,6 +31,9 @@ export default function ListingDetailPage() {
 
     const [listing, setListing] = useState<ListingDetail | null>(null);
     const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+    const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(
+        () => new Set()
+    );
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
     const [error, setError] = useState("");
@@ -117,8 +120,9 @@ export default function ListingDetailPage() {
                     {canEditListing && (
                         <Link
                             to={`/listings/${listing.id}/edit`}
-                            className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                         >
+                            <Pencil className="size-3.5" aria-hidden="true" />
                             Edit Listing
                         </Link>
                     )}
@@ -170,12 +174,27 @@ export default function ListingDetailPage() {
                             {/* Image gallery */}
                             <section aria-label="Listing images" className="space-y-3">
                                 <div className="aspect-[4/3] w-full overflow-hidden rounded-lg border bg-muted">
-                                    {activeImage && (
+                                    {activeImage &&
+                                    !failedImageUrls.has(activeImage.url) ? (
                                         <img
                                             src={activeImage.url}
                                             alt={`${listing.title} — image ${selectedImageIndex + 1}`}
+                                            onError={() =>
+                                                setFailedImageUrls((prev) => {
+                                                    const next = new Set(prev);
+                                                    next.add(activeImage.url);
+                                                    return next;
+                                                })
+                                            }
                                             className="h-full w-full object-contain"
                                         />
+                                    ) : (
+                                        <div
+                                            aria-hidden="true"
+                                            className="grid h-full w-full place-items-center text-muted-foreground"
+                                        >
+                                            <ImageOff className="size-10 opacity-60" />
+                                        </div>
                                     )}
                                 </div>
 
@@ -189,17 +208,40 @@ export default function ListingDetailPage() {
                                                 aria-pressed={index === selectedImageIndex}
                                                 onClick={() => setSelectedImageIndex(index)}
                                                 className={[
-                                                    "aspect-square overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                    "aspect-square overflow-hidden rounded-md border bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                                     index === selectedImageIndex
-                                                        ? "ring-2 ring-foreground"
+                                                        ? "ring-2 ring-primary"
                                                         : "opacity-75 hover:opacity-100",
                                                 ].join(" ")}
                                             >
-                                                <img
-                                                    src={image.url}
-                                                    alt=""
-                                                    className="h-full w-full object-cover"
-                                                />
+                                                {!failedImageUrls.has(image.url) ? (
+                                                    <img
+                                                        src={image.url}
+                                                        alt=""
+                                                        onError={() =>
+                                                            setFailedImageUrls(
+                                                                (prev) => {
+                                                                    const next =
+                                                                        new Set(
+                                                                            prev
+                                                                        );
+                                                                    next.add(
+                                                                        image.url
+                                                                    );
+                                                                    return next;
+                                                                }
+                                                            )
+                                                        }
+                                                        className="h-full w-full object-cover"
+                                                    />
+                                                ) : (
+                                                    <div
+                                                        aria-hidden="true"
+                                                        className="grid h-full w-full place-items-center text-muted-foreground"
+                                                    >
+                                                        <ImageOff className="size-4 opacity-60" />
+                                                    </div>
+                                                )}
                                             </button>
                                         ))}
                                     </div>
@@ -223,16 +265,16 @@ export default function ListingDetailPage() {
                                         </span>
                                     </div>
 
-                                    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                                    <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-3xl">
                                         {listing.title}
                                     </h1>
 
-                                    <p className="text-sm text-muted-foreground">
+                                    <p className="text-sm text-muted-foreground break-words">
                                         {listing.college.name}
                                     </p>
                                 </div>
 
-                                <div className="flex flex-wrap items-baseline justify-between gap-4 rounded-lg border bg-card p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4">
                                     <div>
                                         <p className="text-2xl font-semibold">
                                             {formatInr(listing.dailyPrice)}
@@ -246,30 +288,45 @@ export default function ListingDetailPage() {
                                         </p>
                                     </div>
 
-                                    <div className="flex items-center gap-1.5 text-sm">
-                                        <Star
-                                            className="size-4 fill-amber-400 text-amber-500"
-                                            aria-hidden="true"
-                                        />
-                                        {listing.rating.count > 0 && listing.rating.average !== null ? (
-                                            <span className="font-medium">
-                                                {listing.rating.average.toFixed(1)}{" "}
-                                                <span className="font-normal text-muted-foreground">
-                                                    ({listing.rating.count}{" "}
-                                                    {listing.rating.count === 1 ? "review" : "reviews"})
+                                    <div className="flex flex-col items-end gap-1">
+                                        <div className="flex items-center gap-1.5 text-sm">
+                                            {listing.rating.count > 0 &&
+                                            listing.rating.average !== null ? (
+                                                <>
+                                                    <Star
+                                                        className="size-4 fill-amber-400 text-amber-500"
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span className="font-medium">
+                                                        {listing.rating.average.toFixed(1)}{" "}
+                                                        <span className="font-normal text-muted-foreground">
+                                                            ({listing.rating.count}{" "}
+                                                            {listing.rating.count === 1
+                                                                ? "review"
+                                                                : "reviews"}
+                                                            )
+                                                        </span>
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">
+                                                    No reviews yet
                                                 </span>
-                                            </span>
-                                        ) : (
-                                            <span className="text-muted-foreground">
-                                                No ratings yet
-                                            </span>
-                                        )}
+                                            )}
+                                        </div>
+
+                                        <a
+                                            href="#availability-calendar"
+                                            className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                                        >
+                                            Check availability
+                                        </a>
                                     </div>
                                 </div>
 
                                 <div className="space-y-1.5">
                                     <h2 className="text-sm font-semibold">Description</h2>
-                                    <p className="whitespace-pre-line text-sm text-muted-foreground">
+                                    <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
                                         {listing.description}
                                     </p>
                                 </div>
@@ -278,7 +335,7 @@ export default function ListingDetailPage() {
                                     <h2 className="text-sm font-semibold">
                                         Preferred pickup location
                                     </h2>
-                                    <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                                    <p className="flex items-start gap-2 text-sm text-muted-foreground break-words">
                                         <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                                         <span>{listing.preferredPickupLocation}</span>
                                     </p>
@@ -289,7 +346,7 @@ export default function ListingDetailPage() {
                                         <h2 className="text-sm font-semibold">
                                             Usage instructions
                                         </h2>
-                                        <p className="whitespace-pre-line text-sm text-muted-foreground">
+                                        <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
                                             {listing.usageInstructions}
                                         </p>
                                     </div>
@@ -332,11 +389,13 @@ export default function ListingDetailPage() {
                                 />
                             )}
 
-                        <AvailabilityCalendar
-                            listingId={listing.id}
-                            refreshKey={calendarRefreshKey}
-                            onTodayLoaded={handleTodayLoaded}
-                        />
+                        <div id="availability-calendar" className="scroll-mt-6">
+                            <AvailabilityCalendar
+                                listingId={listing.id}
+                                refreshKey={calendarRefreshKey}
+                                onTodayLoaded={handleTodayLoaded}
+                            />
+                        </div>
                     </div>
                 )}
             </main>

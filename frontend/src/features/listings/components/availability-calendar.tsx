@@ -191,8 +191,8 @@ export function AvailabilityCalendar({
                 <div>
                     <h2 className="text-lg font-semibold">{title}</h2>
                     <p className="text-xs text-muted-foreground">
-                        Dates shown in IST ({data?.timeZone ?? "Asia/Kolkata"})
-                        {backendToday ? ` · Today: ${backendToday}` : ""}
+                        All dates are in Indian Standard Time (IST).
+                        {backendToday ? ` Today: ${backendToday}.` : ""}
                     </p>
                 </div>
 

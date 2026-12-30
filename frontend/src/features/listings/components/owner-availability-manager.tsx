@@ -178,7 +178,7 @@ export function OwnerAvailabilityManager({
                         Block or unblock personal-use dates
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                        Dates are inclusive IST calendar dates from {minDate} to {maxDate} (max 90 days per request).
+                        Both start and end dates are included (IST, {minDate} to {maxDate}, max 90 days per request).
                         Unblocking removes only manual blocks; reservations cannot be removed here and rejected requests are not restored.
                     </p>
                 </div>

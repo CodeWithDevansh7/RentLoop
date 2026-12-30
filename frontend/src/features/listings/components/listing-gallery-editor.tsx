@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { ArrowLeft, ArrowRight, ImagePlus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImageOff, ImagePlus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,9 @@ export function ListingGalleryEditor({
     idPrefix = "listing-images",
 }: ListingGalleryEditorProps) {
     const [selectionError, setSelectionError] = useState("");
+    const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(
+        () => new Set()
+    );
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const createdUrlsRef = useRef<Set<string>>(new Set());
     const nextKeyRef = useRef(0);
@@ -191,26 +194,45 @@ export function ListingGalleryEditor({
                         return (
                             <li
                                 key={key}
-                                className="flex flex-col overflow-hidden rounded-md border bg-card"
+                                className="flex h-full flex-col overflow-hidden rounded-md border bg-card"
                             >
-                                <div className="relative aspect-[4/3] w-full bg-muted">
-                                    <img
-                                        src={src}
-                                        alt={label}
-                                        className="h-full w-full object-cover"
-                                    />
+                                <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-muted">
+                                    {!failedImageUrls.has(src) ? (
+                                        <img
+                                            src={src}
+                                            alt={label}
+                                            onError={() =>
+                                                setFailedImageUrls((prev) => {
+                                                    const next = new Set(prev);
+                                                    next.add(src);
+                                                    return next;
+                                                })
+                                            }
+                                            className="absolute inset-0 h-full w-full object-contain"
+                                        />
+                                    ) : (
+                                        <div
+                                            aria-hidden="true"
+                                            className="absolute inset-0 grid h-full w-full place-items-center text-muted-foreground"
+                                        >
+                                            <ImageOff className="size-7 opacity-60" />
+                                        </div>
+                                    )}
                                     {isCover && (
-                                        <span className="absolute left-2 top-2 rounded bg-foreground px-2 py-0.5 text-xs font-medium text-background">
+                                        <span className="absolute left-2 top-2 z-10 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                                             Cover
                                         </span>
                                     )}
-                                    <span className="absolute right-2 top-2 rounded border bg-background/90 px-1.5 py-0.5 text-xs text-foreground">
+                                    <span className="absolute right-2 top-2 z-10 rounded border bg-background/90 px-1.5 py-0.5 text-xs text-foreground">
                                         {item.kind === "existing" ? "Saved" : "New"}
                                     </span>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-2 p-2">
-                                    <span className="truncate text-xs text-muted-foreground" title={label}>
+                                <div className="mt-auto flex min-w-0 items-center justify-between gap-2 p-2">
+                                    <span
+                                        className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                                        title={label}
+                                    >
                                         {label}
                                     </span>
 

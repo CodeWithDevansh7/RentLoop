@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { AppHeader } from "@/components/app-header";
+import { useAuth } from "@/features/auth/use-auth";
 import { ListingGalleryEditor } from "@/features/listings/components/listing-gallery-editor";
 import { ListingMetadataForm } from "@/features/listings/components/listing-metadata-form";
 import {
@@ -21,6 +22,11 @@ import type {
 
 export default function CreateListingPage() {
     const navigate = useNavigate();
+    const { state: authState } = useAuth();
+    const collegeName =
+        authState.status === "authenticated"
+            ? authState.user.college?.name
+            : undefined;
 
     const [categories, setCategories] = useState<Category[]>([]);
     const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -117,7 +123,9 @@ export default function CreateListingPage() {
                         Create Listing
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Publish an item for rent. Your listing will use your profile college.
+                        {collegeName
+                            ? `Publish an item for rent at ${collegeName}.`
+                            : "Publish an item for rent. Your listing will use your profile college."}
                     </p>
                 </div>
 
@@ -126,8 +134,8 @@ export default function CreateListingPage() {
                         categories={categories}
                         categoriesLoading={categoriesLoading}
                         categoriesError={categoriesError}
-                        submitLabel="Create listing"
-                        submittingLabel="Creating..."
+                        submitLabel="Publish Listing"
+                        submittingLabel="Publishing..."
                         submitting={submitting}
                         belowFields={
                             <div className="space-y-4 border-t pt-4">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Archive, Eye, ImageOff, Pause, Pencil, Play, Plus } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { AppHeader } from "@/components/app-header";
@@ -83,6 +84,9 @@ export default function MyListingsPage() {
 
     const [pendingTransition, setPendingTransition] =
         useState<PendingTransition | null>(null);
+    const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(
+        () => new Set()
+    );
     const [mutatingId, setMutatingId] = useState<string | null>(null);
     const [actionError, setActionError] = useState("");
     const [actionSuccess, setActionSuccess] = useState("");
@@ -220,9 +224,10 @@ export default function MyListingsPage() {
 
                     <Link
                         to="/listings/new"
-                        className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                     >
-                        Create Listing
+                        <Plus className="size-4 shrink-0" aria-hidden="true" />
+                        <span>Create Listing</span>
                     </Link>
                 </div>
 
@@ -348,14 +353,42 @@ export default function MyListingsPage() {
                                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                                             <Link
                                                 to={`/listings/${listing.id}`}
-                                                className="h-24 w-32 shrink-0 overflow-hidden rounded-md bg-muted"
+                                                className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-md bg-muted sm:h-24 sm:w-32"
                                             >
-                                                <img
-                                                    src={listing.coverImage.url}
-                                                    alt={listing.title}
-                                                    loading="lazy"
-                                                    className="h-full w-full object-cover"
-                                                />
+                                                {listing.coverImage?.url &&
+                                                !failedImageUrls.has(
+                                                    listing.coverImage.url
+                                                ) ? (
+                                                    <img
+                                                        src={listing.coverImage.url}
+                                                        alt={listing.title}
+                                                        loading="lazy"
+                                                        onError={() =>
+                                                            setFailedImageUrls(
+                                                                (prev) => {
+                                                                    const next =
+                                                                        new Set(
+                                                                            prev
+                                                                        );
+                                                                    next.add(
+                                                                        listing
+                                                                            .coverImage
+                                                                            .url
+                                                                    );
+                                                                    return next;
+                                                                }
+                                                            )
+                                                        }
+                                                        className="h-full w-full object-cover"
+                                                    />
+                                                ) : (
+                                                    <div
+                                                        aria-hidden="true"
+                                                        className="grid h-full w-full place-items-center text-muted-foreground"
+                                                    >
+                                                        <ImageOff className="size-6 opacity-60" />
+                                                    </div>
+                                                )}
                                             </Link>
 
                                             <div className="min-w-0 flex-1 space-y-1.5">
@@ -365,12 +398,12 @@ export default function MyListingsPage() {
                                                     >
                                                         {formatStatus(listing.status)}
                                                     </span>
-                                                    <span className="rounded bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+                                                    <span className="max-w-full truncate text-xs text-muted-foreground">
                                                         {listing.category.name}
                                                     </span>
                                                 </div>
 
-                                                <h2 className="truncate text-base font-semibold">
+                                                <h2 className="text-base font-semibold break-words sm:truncate">
                                                     <Link
                                                         to={`/listings/${listing.id}`}
                                                         className="hover:underline"
@@ -379,7 +412,7 @@ export default function MyListingsPage() {
                                                     </Link>
                                                 </h2>
 
-                                                <p className="text-sm font-medium">
+                                                <p className="text-sm font-semibold">
                                                     {formatInr(listing.dailyPrice)}
                                                     <span className="text-xs font-normal text-muted-foreground">
                                                         /day
@@ -390,16 +423,18 @@ export default function MyListingsPage() {
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <Link
                                                     to={`/listings/${listing.id}`}
-                                                    className="inline-flex h-7 items-center justify-center rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+                                                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                                 >
+                                                    <Eye className="size-3.5" aria-hidden="true" />
                                                     View
                                                 </Link>
 
                                                 {listing.status !== "ARCHIVED" && (
                                                     <Link
                                                         to={`/listings/${listing.id}/edit`}
-                                                        className="inline-flex h-7 items-center justify-center rounded-md border px-2.5 text-xs font-medium hover:bg-muted"
+                                                        className="inline-flex h-7 items-center justify-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                                                     >
+                                                        <Pencil className="size-3.5" aria-hidden="true" />
                                                         Edit
                                                     </Link>
                                                 )}
@@ -421,14 +456,16 @@ export default function MyListingsPage() {
                                                                 });
                                                             }}
                                                         >
+                                                            <Pause className="size-3.5" aria-hidden="true" />
                                                             Pause
                                                         </Button>
 
                                                         <Button
                                                             type="button"
-                                                            variant="destructive"
+                                                            variant="outline"
                                                             size="sm"
                                                             disabled={anyBusy}
+                                                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                             onClick={() => {
                                                                 setActionError("");
                                                                 setActionSuccess("");
@@ -439,6 +476,7 @@ export default function MyListingsPage() {
                                                                 });
                                                             }}
                                                         >
+                                                            <Archive className="size-3.5" aria-hidden="true" />
                                                             Archive
                                                         </Button>
                                                     </>
@@ -457,14 +495,16 @@ export default function MyListingsPage() {
                                                                 )
                                                             }
                                                         >
+                                                            <Play className="size-3.5" aria-hidden="true" />
                                                             {isBusy ? "Resuming..." : "Resume"}
                                                         </Button>
 
                                                         <Button
                                                             type="button"
-                                                            variant="destructive"
+                                                            variant="outline"
                                                             size="sm"
                                                             disabled={anyBusy}
+                                                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                                                             onClick={() => {
                                                                 setActionError("");
                                                                 setActionSuccess("");
@@ -475,6 +515,7 @@ export default function MyListingsPage() {
                                                                 });
                                                             }}
                                                         >
+                                                            <Archive className="size-3.5" aria-hidden="true" />
                                                             Archive
                                                         </Button>
                                                     </>
