@@ -1,7 +1,7 @@
 # RentLoop — Development Progress
 
-**Last updated:** 2026-12-28 (Day 6 checkpoint)\
-**Status:** Phases 1–8 complete, including functional listing and booking frontends. Developer reported final automated and manual verification complete for Phase 8. Phase 9 — Handover, Return and Rental Lifecycle is next.
+**Last updated:** 2026-12-30 (Phase 9 completion checkpoint; Phase 9 completed on 2026-12-28)\
+**Status:** Phases 1–9 complete, including verified rental handover, return, and functional rental lifecycle frontend. Developer reported final manual and backend regression verification complete. Phase 10 — Frontend Integration and UI/UX Polishing is next. The latest explicit frontend report is 140/140 tests passing.
 
 ## Completed Phases
 
@@ -14,9 +14,9 @@
 - [x] Phase 7 — Listings and Availability (backend, functional frontend and final verification)
 
 - [x] Phase 8 — Booking Engine and Concurrency Control (backend, functional frontend and final verification)
+- [x] Phase 9 — Handover, Return and Rental Lifecycle (backend, functional frontend and final verification)
 
 ## Upcoming Phases
-- [ ] Phase 9 — Handover, Return and Rental Lifecycle
 - [ ] Phase 10 — Frontend Integration and UI/UX Polishing
 - [ ] Phase 11 — Reviews, Notifications and Background Jobs
 - [ ] Phase 12 — Testing, Docker and CI/CD
@@ -374,9 +374,86 @@ Implementation and completion status reflect the developer's reported local work
 - [x] Phase 8 declared complete by developer.
 - [ ] Record exact final backend test totals and commit IDs when local output is available; confirm final Phase 8 Git commit and synchronize this revision with local docs and project sources. Last explicit frontend report is 126/126; final full-regression command output not supplied.
 
-No new database tables or schema redesign were required. Booking approval/reservation and physical possession remain separate. Outbox intents are written now; worker delivery, reminders and reviews remain Phase 11. Handover, return and verification code endpoints remain Phase 9.
+No new database tables or schema redesign were required. Booking approval/reservation and physical possession remain separate. Outbox intents are written now; worker delivery, reminders and reviews remain Phase 11. Handover, return and verification code endpoints were deferred to Phase 9, now complete as detailed below.
 
-## Implemented API Surface through Phase 8
+## Phase 9 — Handover, Return and Rental Lifecycle (Day 6)
+
+Completed on 2026-12-28, as reported by the developer. No new tables, migrations, OTP libraries, external verification providers, Redis or architectural changes were required. The detailed implementation below reflects the supplied source, implementation guidance, developer verification and Antigravity reports; the local repository and full command logs were not independently executed in this chat.
+
+### 9.1 — Verification code foundation
+
+- [x] Reviewed the existing VerificationCode Prisma model, composite key (bookingId, operation), bytea HMAC length, generation/attempt/expiry/consumption checks, and independent 256-bit hex-encoded VERIFICATION_SECRET. Preserved existing native constraints.
+- [x] Added feature-local verification-code.ts and verification.service.ts; reused booking.repository.ts and typed transaction outcomes. Decoded the validated secret once at the integration boundary.
+- [x] Generated exactly six ASCII digits using Node.js crypto.randomInt with leading zero preservation; used booking/operation/generation-scoped HMAC-SHA256 and constant-time digest comparison. Stored only the 32-byte verifier, never plaintext.
+- [x] Applied ten-minute exclusive expiry, 60-second regeneration cooldown, five eligible failed attempts per generation and 15 across generations per operation during a fixed 24-hour window. Regeneration replaces the challenge and resets only per-generation failures; the persistent window resets only once fully elapsed.
+- [x] Prevented immediate same-value regeneration and reuse of the retained HANDOVER code during RETURN generation. No historical-code table; arbitrary older six-digit values can theoretically recur.
+- [x] Added strict generation and verify body schemas, booking ID validation reuse and no-query enforcement. Optional generation body parser accepts omitted body or an empty JSON object without relaxing other endpoints.
+- [x] Reused typed failure outcomes to commit eligible failed attempts before mapping the HTTP error outside the transaction. Unauthorized, malformed, expired, consumed, invalid-state and physical-conflict attempts do not increment counters.
+- [x] Added unit test coverage for leading zeroes, six-digit validation, HMAC size and scope/secret isolation, invalid digest length and exact budget reset boundaries. Exact final backend test totals not supplied.
+
+### 9.2 — Verified handover
+
+- [x] Implemented borrower-only POST /bookings/:bookingId/handover/code and lender-only POST /bookings/:bookingId/handover/verify; private unrelated IDs return 404 and wrong participant roles return 403.
+- [x] Reused stable listing-first row locking, then target booking row lock, READ COMMITTED transaction, fresh database clock, reconciliation and fresh participant reads.
+- [x] Required effective CONFIRMED and inclusive scheduled IST dates. Extended physical availability projection with hasActiveRental to distinguish ACTIVE_RENTAL_EXISTS from TURNOVER_UNAVAILABLE (actual return on current IST day). Existing listing availability semantics preserved.
+- [x] Atomically consumed valid challenge and transitioned CONFIRMED -> ACTIVE with actualHandoverAt and updatedAt set from the database clock. Preserved calendar claims, immutable dates/prices and consented contact snapshots.
+- [x] Retained native one-ACTIVE-per-listing partial unique index as backstop; named unique violation mapping rolls back code consumption and reconciles separately, without blind mutation replay.
+- [x] Added authenticated per-user/IP operation limits (generation 10/10 min/user and 30/10 min/IP; verification 20/10 min/user and 60/10 min/IP), shared with return. Preserved existing auth/onboarding/Origin/CSRF and global write limits.
+- [x] Added Cache-Control: no-store for verification responses and errors; centralized Retry-After header from positive safe-integer retryAfterSeconds metadata for time-based 429 responses.
+- [x] Developer manually verified generation, incorrect-code attempt persistence and successful handover against PostgreSQL, including reservation preservation.
+
+### 9.3 — Verified return
+
+- [x] Generalized existing handover command to runRentalLifecycleCommand to share preflight authorization, listing/booking locks, clock, reconciliation and expected outcome handling.
+- [x] Implemented lender-only POST /bookings/:bookingId/return/code and borrower-only POST /bookings/:bookingId/return/verify. Return requires ACTIVE only, including overdue rentals and paused listings.
+- [x] Atomically consumed code, transitioned ACTIVE -> COMPLETED, set actualReturnAt and closedAt to the same database timestamp, and cleared all four shared contact snapshots.
+- [x] Released only this listing/booking's RESERVATION claims with claim_date greater than actual IST return date; checked release count; retained historical claims, original scheduled dates and quoted price. Never created claims for late days or altered subsequent reservations.
+- [x] Unexpected transition or claim-release failure rolls back consumption, status, contact clearing and calendar changes together.
+
+### 9.4 — Rental lifecycle and action eligibility
+
+- [x] Updated booking utility, mapper and service: CONFIRMED participants see handover actions only on valid dates with physical availability; ACTIVE lender sees GENERATE_RETURN and ACTIVE borrower sees VERIFY_RETURN, including overdue/paused cases. ACTIVE cancellation remains prohibited.
+- [x] Reused physical availability query for confirmed detail and approval response, with consistent read snapshots; allowedActions is advisory and all commands revalidate under lock. No verification secrets or counters in booking reads.
+- [x] Preserved no-show reconciliation, derived overdue flag (not a status), separate physical possession/calendar reservation invariants and same-day turnover prevention. Later confirmed reservations are retained even if an earlier rental remains ACTIVE/overdue.
+- [x] Updated outdated Phase 8 expectations for ACTIVE allowedActions in booking-creation.test.ts and booking.utils.test.ts.
+
+### 9.5 — Security, concurrency and integration testing
+
+- [x] Extended existing real PostgreSQL booking integration suite and fixtures; delete verification rows before booking rows during cleanup to respect ON DELETE RESTRICT.
+- [x] Added role and private-ID authorization, optional-body generation, eligible HTTP failure persistence, malformed input, no-store/no secret fields in GET, cooldown and Retry-After, old-code invalidation, exclusive expiry, per-generation/persistent budgets and exact 24-hour reset cases.
+- [x] Added deterministic lock-barrier concurrent handover and return verification, adjacent-day competing handovers, ACTIVE conflict, same-day turnover and preservation of subsequent confirmed booking tests. Reused native ACTIVE uniqueness test; logical time spies control boundaries while PostgreSQL transactions/locks remain real.
+- [x] Added no-show reconciliation, early/on-time/overdue return, paused-listing return, role/operation isolation, immutable quote, contact clearing, historic claim preservation and injected activation/claim-release rollback tests.
+- [x] Developer proceeded to frontend after backend testing and subsequently reported Phase 9 complete. Exact backend test counts and final command output not supplied; no projected counts are recorded as observed.
+
+### 9.6 — Functional rental lifecycle frontend
+
+#### 9.6.1 — Types, API integration and utilities
+
+- [x] Added strongly typed generation/verification DTOs and wrappers for all four endpoints, exact six-digit string validation and expiry utilities. Reused authenticated same-origin API client, CSRF, existing errors and retry metadata.
+- [x] Kept mutation safety: no blind replay of ambiguous writes; no plaintext persistence, URL parameters or logging.
+
+#### 9.6.2 — Verification UI
+
+- [x] Extended booking actions panel and detail page with role/state-driven generation/verify controls rendered strictly from backend allowedActions, transient code display, expiry/cooldown countdowns, explicit regeneration and six-digit verification inputs with leading zeroes.
+- [x] Reused single-flight mutation lock, authoritative returned BookingDetail, conflict recovery and refresh-before-retry handling. Cleared code on expiry, navigation, booking/session/lifecycle changes or loss of eligible action; ignored stale responses.
+- [x] Supported overdue/paused returns, readable lifecycle timestamps in IST, contact removal and action removal on completion. Final visual polish deferred to Phase 10.
+
+#### 9.6.3 — Frontend regression and security review
+
+- [x] Antigravity reported no localStorage/sessionStorage, console logging, TODO/FIXME or code-containing URL query parameters in frontend/src; both countdown intervals cleaned up on unmount/state changes.
+- [x] Added visibilitychange resync for expiry and cooldown after background tab inactivity; consolidated ACTIVE_RENTAL_EXISTS and TURNOVER_UNAVAILABLE into CONFLICT_OR_STATE_ERROR_CODES; fixed narrow-viewport input overflow with max-w-full.
+- [x] Latest explicit frontend result: 140/140 tests across 7 files (8 auth-client, 5 listing-write API, 23 listings API, 41 listing utilities, 28 booking utilities, 22 booking API, 13 verification API). Build including TypeScript passed (1.53 s reported); Oxlint 0 errors and 21 react(set-state-in-effect) warnings, up from 18 in Phase 8.
+- [x] Reported working-tree changes: auth-client.ts, booking.types.ts, bookings-api.ts, booking-utils.ts, booking-actions-panel.tsx, verification-code-section.tsx, booking-detail-page.tsx, booking-utils.test.ts, verification-api.test.ts. No backend/schema/API changes reported from frontend work.
+- [ ] Rendered component automation is not installed (no React Testing Library/jsdom); interactive DOM transitions, timer events and dialogs were checked statically/pure-unit and covered by manual verification rather than rendered component tests. Revisit only if justified; do not claim rendered automation.
+- [ ] Review the 21 non-blocking effect warnings in Phase 10; prioritize correctness and stale-response cleanup, not arbitrary warning suppression.
+
+### 9.7 — Final regression and completion gate
+
+- [x] Developer reported final manual two-account lifecycle and backend regression complete, and declared Phase 9 complete.
+- [x] Final check covered request/approval, borrower handover generation, lender verification -> ACTIVE, lender return generation, borrower verification -> COMPLETED, contacts/actions removed, future unused claims released; frontend automated report above.
+- [ ] Record exact final backend test totals/build/lint logs and Git commit hashes when available; confirm all intended Phase 9 commits locally. Synchronize this progress revision with local docs and project sources.
+
+## Implemented API Surface through Phase 9
 
 All application routes are under /api/v1 unless otherwise noted.
 
@@ -409,10 +486,14 @@ All application routes are under /api/v1 unless otherwise noted.
 | POST   | /bookings/:bookingId/approve       | Confirm and atomically reserve available dates      |
 | POST   | /bookings/:bookingId/reject        | Lender rejects pending request                      |
 | POST   | /bookings/:bookingId/cancel        | Permitted participant cancels booking               |
+| POST   | /bookings/:bookingId/handover/code | Borrower generates handover verification code         |
+| POST   | /bookings/:bookingId/handover/verify | Lender verifies and activates confirmed booking    |
+| POST   | /bookings/:bookingId/return/code   | Lender generates return verification code            |
+| POST   | /bookings/:bookingId/return/verify | Borrower verifies and completes active rental        |
 
-The finalized API_CONTRACTS.md remains authoritative. No changes to the canonical database schema or migrations were required in Phases 6–8.
+The finalized API_CONTRACTS.md remains authoritative. No changes to the canonical database schema or migrations were required in Phases 6–9.
 
-## Reusable Backend Conventions for Phase 9
+## Reusable Backend Conventions for Remaining Phases
 
 - Maintain feature-local routes, controllers, services, repositories, validators and middleware.
 - Use request IDs, centralized API responses/errors, route-level bounded parsers and strict Zod validation.
@@ -433,22 +514,24 @@ The finalized API_CONTRACTS.md remains authoritative. No changes to the canonica
 - Cloudinary development smoke passed per developer; production configuration and least-privilege credentials remain to verify. Configure transactional email in Phase 11.
 - Keep readiness migration requirements synchronized with future schema changes.
 - Preserve canonical custom migration SQL; never use db push for production.
-- Verification-code lifecycle, handover/return, reviews, dashboard summary, background worker/outbox delivery and reminders remain to be implemented and tested. Booking and listing transactional outbox intents already exist.
-- Phase 10: complete UI/UX audit; hide raw booking/listing UUIDs, internal error codes, enum values and unnecessary implementation metadata from user-facing views (retain route identifiers internally). Improve readable status/reason labels, navigation, responsive layouts and actual user workflows. Review 18 reported non-blocking React effect lint warnings.
+- Reviews, dashboard summary, background worker/outbox delivery, expired session cleanup and reminders remain to be implemented and tested. Booking and listing transactional outbox intents already exist. Verified handover and return are complete.
+- Phase 10: complete UI/UX audit; hide raw booking/listing UUIDs, internal error codes, enum values and unnecessary implementation metadata from user-facing views (retain route identifiers internally). Improve readable status/reason labels, navigation, responsive layouts and actual user workflows. Review the 21 reported non-blocking React effect lint warnings. Preserve the existing overall design unless the developer approves a targeted visual change.
 - OpenAPI documentation, production least privilege, Docker packaging, CI/CD, deployment and final repository cleanup remain pending. Use meaningful comments explaining engineering decisions, genuine Git history and a reproducible README; remove debug logs, unused imports and redundant abstractions without weakening correctness. Target deployment by 2027-01-01, subject to verification and available time.
 
-## Next Development Work — Phase 9
+## Next Development Work — Phase 10
 
-1. Inspect existing verification-code schema, migration constraints, environment secret, booking module, transaction/reconciliation helpers and physical availability queries. Implement feature-local code foundation with Node.js crypto only; no external OTP library or delivery service.
-2. Implement borrower-generated HANDOVER code and lender verification: effective CONFIRMED, inclusive scheduled IST dates, no other ACTIVE booking, no actual return on current IST day. Consume code and transition ACTIVE atomically.
-3. Implement lender-generated RETURN code and borrower verification: ACTIVE including overdue, regardless of scheduled due date or listing pause. Consume code, transition COMPLETED, set actualReturnAt/closedAt, clear contacts and release only this booking's reservation claims after actual IST return day, atomically. Preserve historic claims and original quote.
-4. Follow API_CONTRACTS.md section 9: six-digit string from CSPRNG, operation/booking/generation-scoped HMAC-SHA256 with existing independent secret, constant-time comparison, 10-minute exclusive expiry, 60-second cooldown, five eligible failed guesses per generation, 15 per operation per fixed 24-hour window across regenerations. Persist eligible failures via typed transaction outcomes; no counters for unauthorized/ineligible/malformed attempts. Never store/log plaintext or return it in GET. Preserve lock order and native ACTIVE uniqueness.
-5. Extend allowedActions for handover/return and verify current-day physical restrictions and effective overdue/no-show behavior. Retain subsequent confirmed reservations when another booking is overdue; no automatic extension or same-day turnover.
-6. Incrementally test crypto, role/state/expiry/cooldown/budget boundaries, replay, concurrent verification, ACTIVE uniqueness, early/late return, rollback, contact privacy and calendar behavior with real PostgreSQL.
-7. Implement only essential verification frontend after backend verification. Display generated plaintext transiently to authorized actor; clear it on navigation/session/state change and expiry; never persist/log. Reuse existing mutation safety, booking details and auth utilities; no external code delivery, review flow or final polish.
-8. Run regression, manual two-account end-to-end verification, update tracker and commit. Phase 10 is final frontend integration and UI/UX polishing; Phase 11 handles review/notification/background jobs.
+Phase 10 is the final frontend integration and UI/UX polishing phase, not a new frontend build. The developer likes the current design overall and wants to decide the improvements after reviewing the actual running frontend. Begin with an audit and agree on a prioritized, time-bounded plan before asking Antigravity to edit code.
 
-Keep implementations concise, readable and interview-ready. Reuse existing infrastructure and avoid unnecessary refactoring or dependencies. Do not sacrifice security, database constraints or concurrency correctness for shorter code.
+1. Inspect current desktop/mobile screens, navigation, user journeys, existing theme/typography/components, layout, empty/loading/error states, accessibility, and consistency. Request screenshots or actual current files as needed; distinguish observed issues from suggestions.
+2. Preserve the current visual identity and working flows. Agree which changes are necessary for a polished demo, which are optional and which can be deferred. Focus on renter/lender workflows, marketplace, listing details, create/edit/my listings, booking list/detail, authentication/onboarding, profile and dashboard presentation.
+3. Remove raw internal UUIDs from visible UI (retain for routing), unnecessary technical metadata, raw enum labels and raw implementation/error codes; present readable statuses, actionable feedback, dates/prices, consented contacts and role-based actions. Keep verification codes visible only in the authorized generation UI.
+4. Polish spacing, hierarchy, typography, buttons, forms, responsive behavior, navigation and meaningful empty/loading/error states using existing React, Tailwind, shadcn/ui and Lucide components. Do not add decorative clutter or unnecessary libraries, frameworks or abstractions.
+5. Preserve all backend contracts, auth/CSRF, guarded navigation, allowedActions, single-flight mutations, stale/ambiguous failure recovery, privacy and transient code handling. Do not rewrite validated logic for stylistic reasons. Use current dashboard data only; defer unimplemented summary/review/notification backend functionality to Phase 11.
+6. Review 21 existing non-blocking effect warnings and fix genuine defects where practical; don't suppress warnings or introduce regressions just to reduce the count. Remove unused code, debug output and unnecessary duplication only where safe.
+7. Use focused Antigravity prompts in approved parts. Inspect each report, run regression (baseline 140 frontend tests, build passed, 0 lint errors), and verify key two-account journeys on desktop/mobile. No new dependencies or backend/schema/API changes without a genuine implementation reason and explicit agreement.
+8. Update DEVELOPMENT_PROGRESS.md and commit once verified. Next Phase 11: reviews, dashboard summary as specified, transactional email/outbox delivery and scheduled jobs. Phase 12: testing, Docker and CI/CD. Phase 13: deployment, documentation and demo.
+
+Keep implementations concise, readable and interview-ready. The January 1, 2027 target remains aspirational; prioritize verified MVP deployment over optional polish and adjust the schedule based on remaining work.
 
 ## Source of Truth
 
