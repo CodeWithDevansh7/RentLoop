@@ -312,9 +312,10 @@ export function BookingActionsPanel({
                     {canReject && (
                         <Button
                             type="button"
-                            variant="destructive"
+                            variant="outline"
                             size="sm"
                             disabled={controlsDisabled}
+                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => openDialog("reject")}
                         >
                             Reject
@@ -327,9 +328,10 @@ export function BookingActionsPanel({
                             variant="outline"
                             size="sm"
                             disabled={controlsDisabled}
+                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => openDialog("cancel")}
                         >
-                            Cancel
+                            Cancel booking
                         </Button>
                     )}
                 </div>

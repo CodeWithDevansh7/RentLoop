@@ -1,4 +1,5 @@
-import { AlertTriangle, Clock } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Clock, ImageOff } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { formatInr } from "@/features/listings/listing-utils";
@@ -9,6 +10,7 @@ import {
     formatBookingStatus,
     formatIstCalendarDate,
     formatIstTimestamp,
+    formatPendingDeadlineLabel,
 } from "../booking-utils";
 
 interface BookingCardProps {
@@ -16,26 +18,33 @@ interface BookingCardProps {
 }
 
 export function BookingCard({ booking }: BookingCardProps) {
+    const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
     const otherParty =
         booking.myRole === "LENDER" ? booking.borrower : booking.lender;
-    const direction = formatBookingDirection(booking.myRole);
+    const roleLabel = formatBookingDirection(booking.myRole);
+    const coverUrl = booking.listing.coverImage?.url ?? "";
+    const showImage = Boolean(coverUrl) && coverUrl !== failedImageUrl;
 
     return (
         <article className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:flex-row sm:items-center">
             <Link
                 to={`/bookings/${booking.id}`}
-                className="h-24 w-full shrink-0 overflow-hidden rounded-md bg-muted sm:w-32"
+                className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-md bg-muted sm:h-24 sm:w-32"
             >
-                {booking.listing.coverImage ? (
+                {showImage ? (
                     <img
-                        src={booking.listing.coverImage.url}
+                        src={coverUrl}
                         alt={booking.listing.title}
                         loading="lazy"
+                        onError={() => setFailedImageUrl(coverUrl)}
                         className="h-full w-full object-cover"
                     />
                 ) : (
-                    <div className="grid h-full w-full place-items-center text-xs text-muted-foreground">
-                        No image
+                    <div
+                        aria-hidden="true"
+                        className="grid h-full w-full place-items-center text-muted-foreground"
+                    >
+                        <ImageOff className="size-6 opacity-60" />
                     </div>
                 )}
             </Link>
@@ -49,7 +58,7 @@ export function BookingCard({ booking }: BookingCardProps) {
                     </span>
 
                     <span className="rounded bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
-                        {direction} ({booking.myRole === "LENDER" ? "Lender" : "Borrower"})
+                        {roleLabel}
                     </span>
 
                     {booking.overdue && (
@@ -60,7 +69,7 @@ export function BookingCard({ booking }: BookingCardProps) {
                     )}
                 </div>
 
-                <h2 className="truncate text-base font-semibold">
+                <h2 className="text-base font-semibold break-words sm:truncate">
                     <Link
                         to={`/bookings/${booking.id}`}
                         className="hover:underline"
@@ -70,7 +79,7 @@ export function BookingCard({ booking }: BookingCardProps) {
                 </h2>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span>
+                    <span className="break-words">
                         {booking.myRole === "LENDER" ? "Borrower" : "Lender"}:{" "}
                         <strong className="font-medium text-foreground">
                             {otherParty.name}
@@ -87,7 +96,10 @@ export function BookingCard({ booking }: BookingCardProps) {
                 {booking.status === "PENDING" && (
                     <p className="flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
                         <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                        Approval expires: {formatIstTimestamp(booking.pendingExpiresAt)}
+                        <span>
+                            {formatPendingDeadlineLabel(booking.myRole)}{" "}
+                            {formatIstTimestamp(booking.pendingExpiresAt)}
+                        </span>
                     </p>
                 )}
             </div>
@@ -97,12 +109,12 @@ export function BookingCard({ booking }: BookingCardProps) {
                     <p className="text-base font-semibold">
                         {formatInr(booking.totalPrice)}
                     </p>
-                    <p className="text-xs text-muted-foreground">Total quoted</p>
+                    <p className="text-xs text-muted-foreground">Rental total</p>
                 </div>
 
                 <Link
                     to={`/bookings/${booking.id}`}
-                    className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-muted"
+                    className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                     View Details
                 </Link>

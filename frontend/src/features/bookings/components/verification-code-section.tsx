@@ -367,8 +367,8 @@ export function VerificationCodeSection({
                             </h3>
                             <p className="text-xs text-muted-foreground">
                                 {generateOp === "HANDOVER"
-                                    ? "Generate a one-time code and share it with the lender in person at pickup."
-                                    : "Generate a one-time code and share it with the borrower in person upon return."}
+                                    ? "Share this code with the lender only when you receive the item."
+                                    : "Share this code with the borrower only after receiving the returned item."}
                             </p>
                         </div>
 
@@ -445,8 +445,8 @@ export function VerificationCodeSection({
                         </h3>
                         <p className="text-xs text-muted-foreground">
                             {verifyOp === "HANDOVER"
-                                ? "Enter the 6-digit code shared by the borrower at pickup to start the rental."
-                                : "Enter the 6-digit code shared by the lender upon return to complete the rental."}
+                                ? "Enter the code shared by the borrower after handing over the item."
+                                : "Enter the code shared by the lender after returning the item."}
                         </p>
                     </div>
 
@@ -502,8 +502,8 @@ export function VerificationCodeSection({
                         >
                             <p>
                                 {verifyOp === "HANDOVER"
-                                    ? "Confirm item handover? This marks the rental as active."
-                                    : "Confirm item return? This completes the rental and closes shared contact access."}
+                                    ? "Confirm item handover? Handover verification starts the rental."
+                                    : "Confirm item return? Return verification completes the rental and closes shared contact access."}
                             </p>
                             <div className="flex flex-wrap gap-2">
                                 <Button
@@ -527,7 +527,7 @@ export function VerificationCodeSection({
                                     disabled={submitting}
                                     onClick={() => setConfirmingVerify(false)}
                                 >
-                                    Cancel
+                                    Go back
                                 </Button>
                             </div>
                         </div>

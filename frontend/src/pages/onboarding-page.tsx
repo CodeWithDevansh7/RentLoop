@@ -1,112 +1,106 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
-
 import {
-    publicRequest,
-    ApiError,
-} from "../features/auth/auth-client";
+    ArrowLeftRight,
+    BookOpen,
+    Calendar,
+    Compass,
+    LogOut,
+    Phone,
+    ShieldCheck,
+} from "lucide-react";
 
-import { useAuth } from "../features/auth/use-auth";
+import { CollegeSelector } from "@/components/college-selector";
+import { getUserInitials } from "@/components/nav-utils";
+import { RentLoopBrand } from "@/components/rentloop-brand";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/features/auth/auth-client";
+import { useAuth } from "@/features/auth/use-auth";
+import {
+    PROFILE_LIMITS,
+    computeProfilePatch,
+    createInitialProfileFormState,
+    validateProfileForm,
+    type ProfileFormState,
+} from "@/features/profile/profile-utils";
 
-import type {
-    College,
-} from "../features/auth/auth.types";
+const ONBOARDING_BENEFITS = [
+    {
+        icon: Compass,
+        title: "Discover campus resources",
+        description:
+            "Find calculators, lab gear, cameras, and essentials listed by peers at your college.",
+    },
+    {
+        icon: ArrowLeftRight,
+        title: "Borrow or lend everyday items",
+        description:
+            "Set clear daily pricing, availability dates, and pickup spots that fit your schedule.",
+    },
+    {
+        icon: ShieldCheck,
+        title: "Securely verify exchanges",
+        description:
+            "Confirm every handover and return in person with one-time verification codes.",
+    },
+] as const;
 
 export default function OnboardingPage() {
     const { state, updateMyProfile, logout } = useAuth();
+    const user = state.status === "authenticated" ? state.user : null;
 
-    const [colleges, setColleges] = useState<College[]>([]);
-
-    const [search, setSearch] = useState("");
-    const [query, setQuery] = useState("");
-
-    const [page, setPage] = useState(1);
-    const [hasNext, setHasNext] = useState(false);
-
-    const [collegeId, setCollegeId] = useState("");
-    const [collegeName, setCollegeName] = useState("");
-
-    const [customCollege, setCustomCollege] = useState(false);
-
-    const [loading, setLoading] = useState(true);
+    const [form, setForm] = useState<ProfileFormState | null>(() =>
+        user ? createInitialProfileFormState(user) : null
+    );
+    const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
-
-    const [searchError, setSearchError] = useState("");
     const [error, setError] = useState("");
+    const [collegeError, setCollegeError] = useState("");
 
-    useEffect(() => {
-        const controller = new AbortController();
-
-        setLoading(true);
-        setSearchError("");
-
-        const params = new URLSearchParams({
-            page: String(page),
-            limit: "20",
-        });
-
-        if (query) {
-            params.set("q", query);
-        }
-
-        publicRequest<College[]>(
-            `/colleges?${params.toString()}`,
-            { signal: controller.signal }
-        )
-            .then((result) => {
-                if (controller.signal.aborted) return;
-
-                setColleges(result.data);
-                setHasNext(result.meta?.hasNext ?? false);
-            })
-            .catch(() => {
-                if (controller.signal.aborted) return;
-
-                setColleges([]);
-                setHasNext(false);
-                setSearchError("Unable to load colleges.");
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-            });
-
-        return () => controller.abort();
-    }, [query, page]);
-
-    function handleSearch(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-
-        setCollegeId("");
-        setPage(1);
-        setQuery(search.trim());
+    if (!user || !form) {
+        return null;
     }
 
-    async function handleSubmit(
-        event: FormEvent<HTMLFormElement>
-    ) {
-        event.preventDefault();
+    const currentUser = user;
+    const currentForm = form;
+    const showAvatarImage =
+        Boolean(currentUser.avatarUrl) &&
+        currentUser.avatarUrl !== failedAvatarUrl;
 
+    function updateField<K extends keyof ProfileFormState>(
+        key: K,
+        value: ProfileFormState[K]
+    ) {
+        setError("");
+        if (key === "collegeId" || key === "collegeName" || key === "customCollege") {
+            setCollegeError("");
+        }
+        setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+    }
+
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
         if (submitting) return;
 
         setError("");
+        setCollegeError("");
 
-        const name = collegeName.trim();
-
-        if (customCollege ? !name : !collegeId) {
-            setError("Please select or enter your college.");
+        const validationError = validateProfileForm(currentForm, true);
+        if (validationError) {
+            if (validationError.toLowerCase().includes("college")) {
+                setCollegeError(validationError);
+            } else {
+                setError(validationError);
+            }
             return;
         }
 
-        setSubmitting(true);
+        const payload = computeProfilePatch(currentUser, currentForm);
 
+        setSubmitting(true);
         try {
-            await updateMyProfile(
-                customCollege
-                    ? { collegeName: name }
-                    : { collegeId }
-            );
+            await updateMyProfile(payload);
         } catch (err) {
             setError(
                 err instanceof ApiError
@@ -118,190 +112,335 @@ export default function OnboardingPage() {
         }
     }
 
-    if (state.status !== "authenticated") {
-        return null;
-    }
+    const inputClass =
+        "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50";
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-10">
-            <section className="w-full max-w-lg space-y-6 rounded-2xl border bg-card p-8 shadow-sm">
-
-                <div className="space-y-2">
-                    <h1 className="text-2xl font-semibold">
-                        Welcome, {state.user.name}
-                    </h1>
-
-                    <p className="text-muted-foreground">
-                        Select your college to start using RentLoop.
-                    </p>
+        <div className="min-h-screen bg-background lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+            {/* Desktop left brand panel */}
+            <aside className="auth-grid-surface relative hidden flex-col justify-between overflow-hidden border-r border-white/10 p-10 text-zinc-100 lg:flex xl:p-14">
+                <div className="relative z-10">
+                    <RentLoopBrand size="md" tone="light" />
                 </div>
 
-                {!customCollege && (
-                    <form
-                        onSubmit={handleSearch}
-                        className="flex gap-2"
-                    >
-                        <input
-                            value={search}
-                            maxLength={100}
-                            onChange={(event) =>
-                                setSearch(event.target.value)
-                            }
-                            placeholder="Search colleges"
-                            aria-label="Search colleges"
-                            className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2"
-                        />
+                <div className="relative z-10 max-w-md space-y-8">
+                    <div className="space-y-4">
+                        <h1 className="text-4xl font-semibold tracking-tight text-white xl:text-[2.75rem] xl:leading-[1.12]">
+                            Your campus.
+                            <br />
+                            More possibilities.
+                        </h1>
+                        <p className="text-sm leading-relaxed text-zinc-300 xl:text-base">
+                            A trusted peer-to-peer rental marketplace built for
+                            college communities. Share what you own, borrow what
+                            you need, and keep every exchange accountable.
+                        </p>
+                    </div>
 
-                        <button
-                            type="submit"
-                            className="rounded-md border px-4 py-2"
-                        >
-                            Search
-                        </button>
-                    </form>
-                )}
+                    <ul className="space-y-5">
+                        {ONBOARDING_BENEFITS.map((benefit) => {
+                            const Icon = benefit.icon;
+                            return (
+                                <li
+                                    key={benefit.title}
+                                    className="flex items-start gap-3.5"
+                                >
+                                    <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
+                                        <Icon
+                                            className="size-4"
+                                            aria-hidden="true"
+                                        />
+                                    </span>
+                                    <div className="space-y-0.5">
+                                        <p className="text-sm font-medium text-white">
+                                            {benefit.title}
+                                        </p>
+                                        <p className="text-xs leading-relaxed text-zinc-400">
+                                            {benefit.description}
+                                        </p>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
 
-                <form
-                    onSubmit={handleSubmit}
-                    className="space-y-4"
-                >
-                    {customCollege ? (
-                        <div className="space-y-2">
-                            <label htmlFor="collegeName">
-                                College name
-                            </label>
+                <p className="relative z-10 text-xs text-zinc-500">
+                    RentLoop · Campus Peer-to-Peer Rentals
+                </p>
+            </aside>
 
-                            <input
-                                id="collegeName"
-                                value={collegeName}
-                                maxLength={160}
-                                required
-                                onChange={(event) =>
-                                    setCollegeName(event.target.value)
-                                }
-                                className="w-full rounded-md border bg-background px-3 py-2"
-                            />
+            {/* Right form panel (form-first on mobile) */}
+            <div className="flex min-h-screen flex-col bg-background">
+                <header className="flex items-center justify-between px-4 py-3 sm:px-6 lg:justify-end">
+                    <div className="lg:hidden">
+                        <RentLoopBrand size="sm" />
+                    </div>
+                    <ThemeToggle />
+                </header>
+
+                <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pt-2 pb-10 sm:px-6 lg:max-w-lg lg:px-10">
+                    <div className="space-y-6">
+                        <div className="space-y-1.5">
+                            <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                                Complete your profile
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Select your college to get started. Everything
+                                else is optional and can be updated anytime.
+                            </p>
                         </div>
-                    ) : (
-                        <div className="space-y-2">
-                            <label htmlFor="collegeId">
-                                Your college
-                            </label>
 
-                            <select
-                                id="collegeId"
-                                value={collegeId}
-                                disabled={loading || submitting}
+                        {/* Connected Google identity */}
+                        <div className="flex items-center gap-3 rounded-xl border bg-card px-3.5 py-3">
+                            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-secondary text-sm font-medium text-secondary-foreground">
+                                {showAvatarImage && currentUser.avatarUrl ? (
+                                    <img
+                                        src={currentUser.avatarUrl}
+                                        alt={currentUser.name}
+                                        referrerPolicy="no-referrer"
+                                        onError={() =>
+                                            setFailedAvatarUrl(
+                                                currentUser.avatarUrl
+                                            )
+                                        }
+                                        className="size-full object-cover"
+                                    />
+                                ) : (
+                                    <span aria-hidden="true">
+                                        {getUserInitials(currentUser.name)}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-foreground">
+                                    {currentUser.name}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                    {currentUser.email}
+                                </p>
+                            </div>
+                            <span className="shrink-0 rounded-full border bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                Google
+                            </span>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                            <CollegeSelector
+                                id="onboarding-college"
+                                label="College"
                                 required
-                                onChange={(event) =>
-                                    setCollegeId(event.target.value)
+                                disabled={submitting}
+                                collegeId={currentForm.collegeId}
+                                collegeName={currentForm.collegeName}
+                                customCollege={currentForm.customCollege}
+                                selectedCollege={currentUser.college}
+                                error={collegeError}
+                                onSelectCollege={(college) => {
+                                    setCollegeError("");
+                                    setError("");
+                                    setForm((prev) =>
+                                        prev
+                                            ? {
+                                                ...prev,
+                                                collegeId: college.id,
+                                                collegeName: "",
+                                            }
+                                            : prev
+                                    );
+                                }}
+                                onClearSelection={() =>
+                                    updateField("collegeId", "")
                                 }
-                                className="w-full rounded-md border bg-background px-3 py-2"
-                            >
-                                <option value="">
-                                    {loading
-                                        ? "Loading colleges..."
-                                        : "Select a college"}
-                                </option>
+                                onCollegeNameChange={(name) =>
+                                    updateField("collegeName", name)
+                                }
+                                onToggleCustomCollege={(nextCustom) => {
+                                    setCollegeError("");
+                                    setError("");
+                                    setForm((prev) =>
+                                        prev
+                                            ? {
+                                                ...prev,
+                                                customCollege: nextCustom,
+                                            }
+                                            : prev
+                                    );
+                                }}
+                            />
 
-                                {colleges.map((college) => (
-                                    <option
-                                        key={college.id}
-                                        value={college.id}
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <label
+                                        htmlFor="onboarding-department"
+                                        className="text-sm font-medium text-foreground"
                                     >
-                                        {college.name}
-                                    </option>
-                                ))}
-                            </select>
+                                        Department{" "}
+                                        <span className="font-normal text-muted-foreground">
+                                            (optional)
+                                        </span>
+                                    </label>
+                                    <div className="relative">
+                                        <BookOpen
+                                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden="true"
+                                        />
+                                        <input
+                                            id="onboarding-department"
+                                            type="text"
+                                            maxLength={PROFILE_LIMITS.DEPARTMENT}
+                                            disabled={submitting}
+                                            value={currentForm.department}
+                                            onChange={(event) =>
+                                                updateField(
+                                                    "department",
+                                                    event.target.value
+                                                )
+                                            }
+                                            placeholder="e.g. Computer Science"
+                                            className={`${inputClass} pl-9`}
+                                        />
+                                    </div>
+                                </div>
 
-                            {searchError && (
-                                <p role="alert" className="text-sm text-destructive">
-                                    {searchError}
+                                <div className="space-y-1.5">
+                                    <label
+                                        htmlFor="onboarding-grad-year"
+                                        className="text-sm font-medium text-foreground"
+                                    >
+                                        Graduation year{" "}
+                                        <span className="font-normal text-muted-foreground">
+                                            (optional)
+                                        </span>
+                                    </label>
+                                    <div className="relative">
+                                        <Calendar
+                                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                            aria-hidden="true"
+                                        />
+                                        <input
+                                            id="onboarding-grad-year"
+                                            type="number"
+                                            min={PROFILE_LIMITS.GRAD_YEAR_MIN}
+                                            max={PROFILE_LIMITS.GRAD_YEAR_MAX}
+                                            disabled={submitting}
+                                            value={currentForm.graduationYear}
+                                            onChange={(event) =>
+                                                updateField(
+                                                    "graduationYear",
+                                                    event.target.value
+                                                )
+                                            }
+                                            placeholder="e.g. 2027"
+                                            className={`${inputClass} pl-9`}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor="onboarding-phone"
+                                    className="text-sm font-medium text-foreground"
+                                >
+                                    Phone number{" "}
+                                    <span className="font-normal text-muted-foreground">
+                                        (optional)
+                                    </span>
+                                </label>
+                                <div className="relative">
+                                    <Phone
+                                        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <input
+                                        id="onboarding-phone"
+                                        type="tel"
+                                        disabled={submitting}
+                                        value={currentForm.phone}
+                                        onChange={(event) =>
+                                            updateField(
+                                                "phone",
+                                                event.target.value
+                                            )
+                                        }
+                                        placeholder="+919876543210"
+                                        className={`${inputClass} pl-9`}
+                                    />
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Private by default. Only shared for bookings
+                                    where you choose to share it.
+                                </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label
+                                    htmlFor="onboarding-bio"
+                                    className="text-sm font-medium text-foreground"
+                                >
+                                    Bio{" "}
+                                    <span className="font-normal text-muted-foreground">
+                                        (optional)
+                                    </span>
+                                </label>
+                                <textarea
+                                    id="onboarding-bio"
+                                    rows={3}
+                                    maxLength={PROFILE_LIMITS.BIO}
+                                    disabled={submitting}
+                                    value={currentForm.bio}
+                                    onChange={(event) =>
+                                        updateField("bio", event.target.value)
+                                    }
+                                    placeholder="A short note about yourself."
+                                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50"
+                                />
+                                <p className="text-right text-xs tabular-nums text-muted-foreground">
+                                    {currentForm.bio.trim().length}/
+                                    {PROFILE_LIMITS.BIO}
+                                </p>
+                            </div>
+
+                            {error && (
+                                <p
+                                    role="alert"
+                                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                                >
+                                    {error}
                                 </p>
                             )}
 
-                            {!loading &&
-                                !searchError &&
-                                colleges.length === 0 && (
-                                    <p className="text-sm text-muted-foreground">
-                                        No matching colleges found.
-                                    </p>
-                                )}
+                            <Button
+                                type="submit"
+                                size="lg"
+                                disabled={submitting}
+                                className="h-10 w-full rounded-lg font-medium"
+                            >
+                                {submitting ? "Saving..." : "Complete profile"}
+                            </Button>
+                        </form>
 
-                            <div className="flex items-center justify-between text-sm">
-                                <button
-                                    type="button"
-                                    disabled={page === 1 || loading}
-                                    onClick={() => {
-                                        setCollegeId("");
-                                        setPage((value) => value - 1);
-                                    }}
-                                    className="disabled:opacity-40"
-                                >
-                                    Previous
-                                </button>
-
-                                <span>Page {page}</span>
-
-                                <button
-                                    type="button"
-                                    disabled={
-                                        !hasNext ||
-                                        loading ||
-                                        page >= 1000
-                                    }
-                                    onClick={() => {
-                                        setCollegeId("");
-                                        setPage((value) => value + 1);
-                                    }}
-                                    className="disabled:opacity-40"
-                                >
-                                    Next
-                                </button>
-                            </div>
+                        <div className="flex items-center justify-between border-t pt-4">
+                            <p className="text-xs text-muted-foreground">
+                                Signed in as the wrong account?
+                            </p>
+                            <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={() => void logout()}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                            >
+                                <LogOut
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                Sign out
+                            </button>
                         </div>
-                    )}
-
-                    <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => setCustomCollege((value) => !value)}
-                        className="text-sm text-primary underline"
-                    >
-                        {customCollege
-                            ? "Choose an existing college"
-                            : "Can't find your college? Add it"}
-                    </button>
-
-                    {error && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {error}
-                        </p>
-                    )}
-
-                    <button
-                        type="submit"
-                        disabled={
-                            submitting ||
-                            (!customCollege && loading)
-                        }
-                        className="w-full rounded-md bg-primary px-4 py-3 text-primary-foreground disabled:opacity-50"
-                    >
-                        {submitting
-                            ? "Saving..."
-                            : "Complete onboarding"}
-                    </button>
-                </form>
-
-                <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void logout()}
-                    className="text-sm text-muted-foreground"
-                >
-                    Sign out
-                </button>
-            </section>
-        </main>
+                    </div>
+                </main>
+            </div>
+        </div>
     );
 }

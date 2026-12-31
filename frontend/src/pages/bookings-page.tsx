@@ -295,7 +295,7 @@ export default function BookingsPage() {
                                 });
                             }}
                         />
-                        <span>History (terminal only)</span>
+                        <span>Booking history</span>
                     </label>
 
                     {hasActiveFilters && (

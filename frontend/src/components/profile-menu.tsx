@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, User as UserIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import type { User } from "../features/auth/auth.types";
 import { getUserInitials } from "./nav-utils";
@@ -17,6 +18,7 @@ export function ProfileMenu({ user, onLogout }: ProfileMenuProps) {
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const profileItemRef = useRef<HTMLAnchorElement | null>(null);
     const logoutItemRef = useRef<HTMLButtonElement | null>(null);
     const menuId = useId();
 
@@ -29,7 +31,11 @@ export function ProfileMenu({ user, onLogout }: ProfileMenuProps) {
             return;
         }
 
-        logoutItemRef.current?.focus();
+        if (user.onboarded && profileItemRef.current) {
+            profileItemRef.current.focus();
+        } else {
+            logoutItemRef.current?.focus();
+        }
 
         function handlePointerDown(event: PointerEvent) {
             if (
@@ -54,17 +60,32 @@ export function ProfileMenu({ user, onLogout }: ProfileMenuProps) {
             document.removeEventListener("pointerdown", handlePointerDown);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [open]);
+    }, [open, user.onboarded]);
 
     function handleMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-        if (
-            event.key === "ArrowDown" ||
-            event.key === "ArrowUp" ||
-            event.key === "Home" ||
-            event.key === "End"
-        ) {
+        const items = [profileItemRef.current, logoutItemRef.current].filter(
+            (el): el is HTMLAnchorElement | HTMLButtonElement => el !== null
+        );
+        if (items.length === 0) {
+            return;
+        }
+
+        const currentIndex = items.indexOf(
+            document.activeElement as HTMLAnchorElement | HTMLButtonElement
+        );
+
+        if (event.key === "ArrowDown") {
             event.preventDefault();
-            logoutItemRef.current?.focus();
+            items[(currentIndex + 1) % items.length].focus();
+        } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            items[(currentIndex - 1 + items.length) % items.length].focus();
+        } else if (event.key === "Home") {
+            event.preventDefault();
+            items[0].focus();
+        } else if (event.key === "End") {
+            event.preventDefault();
+            items[items.length - 1].focus();
         }
     }
 
@@ -120,6 +141,19 @@ export function ProfileMenu({ user, onLogout }: ProfileMenuProps) {
                             {user.name}
                         </p>
                     </div>
+
+                    {user.onboarded && (
+                        <Link
+                            ref={profileItemRef}
+                            to="/profile"
+                            role="menuitem"
+                            onClick={() => setOpen(false)}
+                            className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                        >
+                            <UserIcon className="size-4 shrink-0" aria-hidden="true" />
+                            <span>My Profile</span>
+                        </Link>
+                    )}
 
                     <button
                         ref={logoutItemRef}

@@ -39,6 +39,17 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-link: var(--link);
+    --color-status-pending: var(--status-pending);
+    --color-status-confirmed: var(--status-confirmed);
+    --color-status-active: var(--status-active);
+    --color-status-completed: var(--status-completed);
+    --color-status-cancelled: var(--status-cancelled);
+    --color-status-rejected: var(--status-rejected);
+    --color-status-expired: var(--status-expired);
+    --color-status-published: var(--status-published);
+    --color-status-paused: var(--status-paused);
+    --color-status-archived: var(--status-archived);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -58,6 +69,7 @@
     --popover-foreground: #18181B;
     --primary: #4338CA;
     --primary-foreground: #FFFFFF;
+    --link: #4338CA;
     --secondary: #F4F4F5;
     --secondary-foreground: #18181B;
     --muted: #F4F4F5;
@@ -73,6 +85,16 @@
     --chart-3: #818CF8;
     --chart-4: #A5B4FC;
     --chart-5: #C7D2FE;
+    --status-pending: #D97706;
+    --status-confirmed: #2563EB;
+    --status-active: #16A34A;
+    --status-completed: #0D9488;
+    --status-cancelled: #71717A;
+    --status-rejected: #DC2626;
+    --status-expired: #EA580C;
+    --status-published: #16A34A;
+    --status-paused: #D97706;
+    --status-archived: #71717A;
     --radius: 0.625rem;
     --sidebar: #FFFFFF;
     --sidebar-foreground: #18181B;
@@ -94,6 +116,7 @@
     --popover-foreground: #F4F4F5;
     --primary: #4F46E5;
     --primary-foreground: #F4F4F5;
+    --link: #A5B4FC;
     --secondary: #27272E;
     --secondary-foreground: #F4F4F5;
     --muted: #27272E;
@@ -109,6 +132,16 @@
     --chart-3: #4F46E5;
     --chart-4: #A5B4FC;
     --chart-5: #C7D2FE;
+    --status-pending: #FBBF24;
+    --status-confirmed: #60A5FA;
+    --status-active: #4ADE80;
+    --status-completed: #2DD4BF;
+    --status-cancelled: #A1A1AA;
+    --status-rejected: #F87171;
+    --status-expired: #FB923C;
+    --status-published: #4ADE80;
+    --status-paused: #FBBF24;
+    --status-archived: #A1A1AA;
     --sidebar: #1C1C22;
     --sidebar-foreground: #F4F4F5;
     --sidebar-primary: #4F46E5;
@@ -129,4 +162,55 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Landing-page-only warm light palette; dark mode inherits global RentLoop tokens. */
+:root:not(.dark) .landing-theme {
+    --background: #F9F7F2;
+    --foreground: #242137;
+    --card: #FFFFFF;
+    --card-foreground: #242137;
+    --primary: #5143C4;
+    --primary-foreground: #FFFFFF;
+    --secondary: #E8E3FF;
+    --secondary-foreground: #242137;
+    --muted: #F0ECE3;
+    --muted-foreground: #5B5770;
+    --border: #E5DFD3;
+    --input: #E5DFD3;
+    --ring: #5143C4;
+    --link: #5143C4;
+    --landing-timeline-surface: #EFEBFF;
+    --landing-peach: #F4D6BF;
+}
+
+.dark .landing-theme {
+    --landing-timeline-surface: #1A1A26;
+    --landing-peach: #3B2B23;
+}
+
+.auth-grid-surface {
+    background-color: #11111A;
+    background-image:
+        radial-gradient(ellipse 80% 55% at 15% 12%, rgba(99, 102, 241, 0.28), transparent 62%),
+        radial-gradient(ellipse 65% 45% at 88% 85%, rgba(67, 56, 202, 0.2), transparent 60%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.profile-identity-surface {
+    background-image: radial-gradient(
+        ellipse 95% 80% at 0% 0%,
+        color-mix(in srgb, var(--primary) 12%, transparent),
+        transparent 70%
+    );
+}
+
+.dark .profile-identity-surface {
+    background-image: radial-gradient(
+        ellipse 95% 80% at 0% 0%,
+        rgba(99, 102, 241, 0.16),
+        transparent 70%
+    );
 }

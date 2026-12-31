@@ -299,8 +299,8 @@ export function BookingRequestForm({
             <div className="space-y-1">
                 <h2 className="text-lg font-semibold">Request a booking</h2>
                 <p className="text-xs text-muted-foreground">
-                    Select inclusive IST dates from {effectiveToday} (max {maxRentalDays}{" "}
-                    {maxRentalDays === 1 ? "day" : "days"}). Pending requests do not reserve dates until approved.
+                    Both start and end dates are included in the rental duration (IST, from {effectiveToday}, max {maxRentalDays}{" "}
+                    {maxRentalDays === 1 ? "day" : "days"}). Dates are reserved only after the lender approves your request.
                 </p>
             </div>
 
@@ -420,7 +420,7 @@ export function BookingRequestForm({
                         </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        The backend quote returned upon submission is authoritative if the listing price changes.
+                        The final rental price is confirmed when your request is submitted.
                     </p>
                 </div>
 
@@ -430,8 +430,8 @@ export function BookingRequestForm({
                         Contact sharing consent
                     </legend>
                     <p className="text-xs text-muted-foreground">
-                        Select at least one contact method to share with the lender only after booking approval.
-                        Contact details are no longer exposed after closure. Information already seen cannot be recalled.
+                        Choose at least one contact method to share with the lender after approval.
+                        RentLoop stops displaying shared contact details when the booking closes, but information already seen cannot be recalled.
                     </p>
 
                     <label className="flex items-start gap-2 text-sm">

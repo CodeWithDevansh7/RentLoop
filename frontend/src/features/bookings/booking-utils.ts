@@ -218,7 +218,7 @@ export const BOOKING_STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
     ACTIVE:
         "border-green-300 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/60 dark:text-green-200",
     COMPLETED:
-        "border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200",
+        "border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200",
     REJECTED:
         "border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200",
     CANCELLED:
@@ -242,7 +242,17 @@ export function formatBookingRole(role: BookingRole): string {
 }
 
 export function formatBookingDirection(role: BookingRole): string {
-    return role === "LENDER" ? "Incoming" : "Outgoing";
+    return role === "LENDER" ? "Lending" : "Borrowing";
+}
+
+export function formatPendingDeadlineLabel(role: BookingRole): string {
+    return role === "LENDER" ? "Approve by" : "Awaiting approval until";
+}
+
+export function getContactSectionHeading(role: BookingRole): string {
+    return role === "LENDER"
+        ? "Borrower contact details"
+        : "Lender contact details";
 }
 
 export function isTerminalBookingStatus(status: BookingStatus): boolean {

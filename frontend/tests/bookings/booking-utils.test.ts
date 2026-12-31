@@ -18,6 +18,8 @@ import {
     formatCountdown,
     formatIstCalendarDate,
     formatIstTimestamp,
+    formatPendingDeadlineLabel,
+    getContactSectionHeading,
     getEffectiveMaxRentalDays,
     getSafeEmailHref,
     getSafePhoneHref,
@@ -291,8 +293,18 @@ describe("Booking presentation, IST formatting, and contact visibility", () => {
 
         expect(formatBookingRole("LENDER")).toBe("Lender");
         expect(formatBookingRole("BORROWER")).toBe("Borrower");
-        expect(formatBookingDirection("LENDER")).toBe("Incoming");
-        expect(formatBookingDirection("BORROWER")).toBe("Outgoing");
+        expect(formatBookingDirection("LENDER")).toBe("Lending");
+        expect(formatBookingDirection("BORROWER")).toBe("Borrowing");
+        expect(formatPendingDeadlineLabel("LENDER")).toBe("Approve by");
+        expect(formatPendingDeadlineLabel("BORROWER")).toBe(
+            "Awaiting approval until"
+        );
+        expect(getContactSectionHeading("LENDER")).toBe(
+            "Borrower contact details"
+        );
+        expect(getContactSectionHeading("BORROWER")).toBe(
+            "Lender contact details"
+        );
     });
 
     it("formats IST calendar dates and UTC timestamps in Asia/Kolkata", () => {

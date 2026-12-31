@@ -7,6 +7,7 @@ import { isNavItemActive, type NavDestinationKey } from "./nav-utils";
 import { ProfileMenu } from "./profile-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
+import { RentLoopBrand } from "./rentloop-brand";
 
 interface NavItem {
     key: NavDestinationKey;
@@ -95,10 +96,10 @@ export function AppHeader() {
                     </Button>
 
                     <Link
-                        to="/marketplace"
-                        className="shrink-0 text-base font-semibold tracking-tight text-foreground sm:text-lg"
+                        to="/"
+                        className="shrink-0 rounded-md text-base font-semibold tracking-tight text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:text-lg"
                     >
-                        RentLoop
+                        <RentLoopBrand />
                     </Link>
 
                     <nav
