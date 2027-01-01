@@ -16,11 +16,13 @@ import { RentalActivity } from "@/features/dashboard/components/rental-activity"
 import { RentalHistoryPreview } from "@/features/dashboard/components/rental-history-preview";
 import { RentalOverview } from "@/features/dashboard/components/rental-overview";
 import { UpcomingExchanges } from "@/features/dashboard/components/upcoming-exchanges";
+import { getDashboardSummary } from "@/features/dashboard/dashboard-api";
+import type { DashboardSummaryData } from "@/features/dashboard/analytics-utils";
 import {
     buildUpcomingExchanges,
     filterNonTerminalRentals,
     getFirstName,
-    isConfirmedNewUser,
+    isNewUserFromSummary,
     type UpcomingExchangeItem,
 } from "@/features/dashboard/dashboard-utils";
 import { formatListingApiError } from "@/features/listings/listing-form-utils";
@@ -31,23 +33,24 @@ export default function DashboardPage() {
     const { state } = useAuth();
     const userId = state.status === "authenticated" ? state.user.id : null;
 
+    // Authoritative dashboard summary (fetched independently of previews)
+    const [summary, setSummary] = useState<DashboardSummaryData | null>(null);
+    const [summaryLoading, setSummaryLoading] = useState(true);
+    const [summaryError, setSummaryError] = useState("");
+    const [summaryReload, setSummaryReload] = useState(0);
+
     // My Rentals (role-filtered preview)
     const [rentalRole, setRentalRole] = useState<BookingRoleFilter>("all");
     const [rentals, setRentals] = useState<BookingSummary[]>([]);
     const [rentalsLoading, setRentalsLoading] = useState(true);
     const [rentalsError, setRentalsError] = useState("");
     const [rentalsReload, setRentalsReload] = useState(0);
-    const [allBookingsCheck, setAllBookingsCheck] = useState<{
-        loaded: boolean;
-        count: number;
-    }>({ loaded: false, count: 0 });
     const rentalsSeqRef = useRef(0);
 
     // My Listings (compact 3-card preview)
     const [listings, setListings] = useState<ListingSummary[]>([]);
     const [listingsLoading, setListingsLoading] = useState(true);
     const [listingsError, setListingsError] = useState("");
-    const [listingsLoaded, setListingsLoaded] = useState(false);
     const [listingsReload, setListingsReload] = useState(0);
 
     // Attention panel (bounded overdue + pending incoming previews)
@@ -64,8 +67,43 @@ export default function DashboardPage() {
     const [history, setHistory] = useState<BookingSummary[]>([]);
     const [historyLoading, setHistoryLoading] = useState(true);
     const [historyError, setHistoryError] = useState("");
-    const [historyLoaded, setHistoryLoaded] = useState(false);
     const [historyReload, setHistoryReload] = useState(0);
+
+    // Fetch authoritative dashboard summary independently of preview panels.
+    useEffect(() => {
+        if (!userId) {
+            return;
+        }
+
+        const controller = new AbortController();
+        setSummaryLoading(true);
+        setSummaryError("");
+
+        getDashboardSummary(controller.signal)
+            .then((result) => {
+                if (!controller.signal.aborted) {
+                    setSummary(result.data);
+                }
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) {
+                    setSummary(null);
+                    setSummaryError(
+                        formatBookingApiError(
+                            error,
+                            "Unable to load rental overview."
+                        )
+                    );
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) {
+                    setSummaryLoading(false);
+                }
+            });
+
+        return () => controller.abort();
+    }, [userId, summaryReload]);
 
     // Fetch My Rentals preview when role tab changes.
     useEffect(() => {
@@ -91,12 +129,6 @@ export default function DashboardPage() {
                     return;
                 }
                 setRentals(filterNonTerminalRentals(result.data));
-                if (rentalRole === "all") {
-                    setAllBookingsCheck({
-                        loaded: true,
-                        count: result.data.length,
-                    });
-                }
             })
             .catch((error) => {
                 if (
@@ -106,9 +138,6 @@ export default function DashboardPage() {
                     return;
                 }
                 setRentals([]);
-                if (rentalRole === "all") {
-                    setAllBookingsCheck({ loaded: false, count: 0 });
-                }
                 setRentalsError(
                     formatBookingApiError(error, "Unable to load rentals.")
                 );
@@ -139,13 +168,11 @@ export default function DashboardPage() {
             .then((result) => {
                 if (!controller.signal.aborted) {
                     setListings(result.data);
-                    setListingsLoaded(true);
                 }
             })
             .catch((error) => {
                 if (!controller.signal.aborted) {
                     setListings([]);
-                    setListingsLoaded(false);
                     setListingsError(
                         formatListingApiError(error, "Unable to load listings.")
                     );
@@ -250,13 +277,11 @@ export default function DashboardPage() {
             .then((result) => {
                 if (!controller.signal.aborted) {
                     setHistory(result.data);
-                    setHistoryLoaded(true);
                 }
             })
             .catch((error) => {
                 if (!controller.signal.aborted) {
                     setHistory([]);
-                    setHistoryLoaded(false);
                     setHistoryError(
                         formatBookingApiError(error, "Unable to load history.")
                     );
@@ -277,14 +302,7 @@ export default function DashboardPage() {
 
     const { user } = state;
 
-    const showNewUserDashboard = isConfirmedNewUser({
-        allBookingsLoaded: allBookingsCheck.loaded,
-        allBookingsCount: allBookingsCheck.count,
-        historyLoaded,
-        historyCount: history.length,
-        listingsLoaded,
-        listingsCount: listings.length,
-    });
+    const showNewUserDashboard = isNewUserFromSummary(summary);
 
     return (
         <div className="min-h-screen bg-background">
@@ -311,8 +329,13 @@ export default function DashboardPage() {
                     <NewUserDashboard />
                 ) : (
                     <>
-                        {/* B. Phase 11-ready overview (hidden until summary API exists) */}
-                        <RentalOverview summary={null} />
+                        {/* B. Authoritative summary analytics overview */}
+                        <RentalOverview
+                            summary={summary}
+                            loading={summaryLoading}
+                            error={summaryError}
+                            onRetry={() => setSummaryReload((n) => n + 1)}
+                        />
 
                         {/* C. Main two-column asymmetric layout (~62/38) on desktop, priority stack on mobile */}
                         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] lg:items-start">

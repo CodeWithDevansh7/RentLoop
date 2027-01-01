@@ -39,6 +39,10 @@ import {
     verifyReturnCodeController,
 } from "./booking.controller.js";
 
+import {
+    createReviewController,
+} from "../reviews/review.controller.js";
+
 const router = Router();
 
 const bookingCreationLimiter = createRateLimiter({
@@ -270,5 +274,21 @@ router.post(
     verifyReturnCodeController
 );
 
+
+router.post(
+    "/:bookingId/review",
+
+    requireAuthentication,
+    requireOnboarding,
+    requireTrustedOrigin,
+    requireSessionCsrf,
+
+    authenticatedWriteLimiter,
+
+    requireNoQuery,
+    parseJsonBody,
+
+    createReviewController
+);
 
 export default router;

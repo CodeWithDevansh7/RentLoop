@@ -39,6 +39,10 @@ import {
     unblockListingDatesController
 } from "./listing.controller.js";
 
+import {
+    getListingReviewsController,
+} from "../reviews/review.controller.js";
+
 const router = Router();
 
 const listingUploadLimiter = createRateLimiter({
@@ -179,5 +183,14 @@ router.delete(
     unblockListingDatesController
 );
 
+
+router.get(
+    "/:listingId/reviews",
+
+    optionalAuthentication,
+    requireNoBody,
+
+    getListingReviewsController
+);
 
 export default router;

@@ -123,8 +123,6 @@ export const updateListingStatusSchema = z.strictObject({
 // Marketplace discovery
 // ====================
 
-const MILLISECONDS_PER_DAY = 86_400_000;
-
 function toPaise(value: string): bigint {
     return BigInt(value.replace(".", ""));
 }

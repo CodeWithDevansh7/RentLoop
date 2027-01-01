@@ -248,3 +248,17 @@ export function validateBlockDateRange(
 
     return null;
 }
+
+export function parsePaginationValue(
+    value: string | null,
+    fallback: number,
+    maximum: number
+): number {
+    if (!value || !/^[1-9]\d*$/.test(value)) {
+        return fallback;
+    }
+
+    const parsed = Number(value);
+
+    return parsed <= maximum ? parsed : fallback;
+}

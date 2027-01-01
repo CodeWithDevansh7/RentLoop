@@ -6,9 +6,11 @@ import type {
     BookingSummary,
     CancelBookingInput,
     CreateBookingInput,
+    CreateReviewInput,
     GeneratedVerificationCodeDto,
     GetBookingsParams,
     RejectBookingInput,
+    ReviewDto,
     VerifyVerificationCodeInput,
 } from "./booking.types";
 
@@ -164,6 +166,21 @@ export function verifyReturnCode(
         {
             method: "POST",
             body: JSON.stringify({ code: input.code }),
+            signal,
+        }
+    );
+}
+
+export function createReview(
+    bookingId: string,
+    input: CreateReviewInput,
+    signal?: AbortSignal
+): Promise<ApiSuccess<ReviewDto>> {
+    return apiRequest<ReviewDto>(
+        `/bookings/${encodeURIComponent(bookingId)}/review`,
+        {
+            method: "POST",
+            body: JSON.stringify(input),
             signal,
         }
     );

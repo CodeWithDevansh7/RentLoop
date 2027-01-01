@@ -1,5 +1,6 @@
 import type {
     ListingImage,
+    ListingReview,
     ListingStatus,
     PublicUser,
 } from "../listings/listing.types";
@@ -147,3 +148,10 @@ export interface GeneratedVerificationCodeDto {
 export interface VerifyVerificationCodeInput {
     code: string;
 }
+
+export interface CreateReviewInput {
+    rating: number;
+    comment?: string | null;
+}
+
+export type ReviewDto = ListingReview;

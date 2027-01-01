@@ -256,6 +256,8 @@ export function mapBookingDetail(
         clock
     );
 
+    const reviewed = booking.review !== null;
+
     return {
         ...summary,
 
@@ -275,9 +277,11 @@ export function mapBookingDetail(
 
             handoverAvailable &&
             summary.startDate <= clock.today &&
-            summary.endDate >= clock.today
+            summary.endDate >= clock.today,
+
+            reviewed
         ),
 
-        reviewed: booking.review !== null,
+        reviewed,
     };
 }

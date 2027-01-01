@@ -46,6 +46,13 @@ interface CreateListingRecordInput {
     images: readonly UploadedListingImage[];
 }
 
+interface ListingRatingRow {
+    listingId: string;
+    average: number;
+    count: bigint;
+}
+
+
 // ====================
 // Reference data
 // ====================
@@ -178,32 +185,17 @@ export function findListingOwnership(
 }
 
 export async function getListingRating(
-    db: Prisma.TransactionClient,
+    tx: Prisma.TransactionClient,
     listingId: string,
-) {
-    const result = await db.review.aggregate({
-        where: {
-            booking: {
-                listingId,
-                status: "COMPLETED",
-            },
-        },
+): Promise<RatingSummaryDto> {
+    const ratings = await getListingRatings(
+        tx,
+        [listingId]
+    );
 
-        _avg: {
-            rating: true,
-        },
-
-        _count: {
-            rating: true,
-        },
-    });
-
-    return {
-        average: result._avg.rating === null
-            ? null
-            : Math.round(result._avg.rating * 10) / 10,
-
-        count: result._count.rating,
+    return ratings.get(listingId) ?? {
+        average: null,
+        count: 0,
     };
 }
 
@@ -454,50 +446,48 @@ export async function findMarketplaceListings(
 }
 
 export async function getListingRatings(
-    db: Prisma.TransactionClient,
+    tx: Prisma.TransactionClient,
     listingIds: string[],
 ): Promise<Map<string, RatingSummaryDto>> {
+    const ratings = new Map<string, RatingSummaryDto>();
+
     if (listingIds.length === 0) {
-        return new Map();
+        return ratings;
     }
 
-    const rows = await db.$queryRaw<{
-        listingId: string;
-        average: number;
-        count: number;
-    }[]>`
+    const rows = await tx.$queryRaw<ListingRatingRow[]>`
         SELECT
             b.listing_id AS "listingId",
+
             ROUND(AVG(r.rating), 1)::double precision
                 AS average,
-            COUNT(*)::integer AS count
+
+            COUNT(*) AS count
 
         FROM reviews r
 
-        JOIN bookings b ON b.id = r.booking_id
+        JOIN bookings b
+            ON b.id = r.booking_id
 
         WHERE b.status = 'COMPLETED'
 
             AND b.listing_id IN (
                 ${Prisma.join(
-                    listingIds.map(
-                        id => Prisma.sql`${id}::uuid`
-                    )
+                    listingIds.map(id => Prisma.sql`${id}::uuid`)
                 )}
             )
 
         GROUP BY b.listing_id
     `;
 
-    return new Map(
-        rows.map(row => [
-            row.listingId,
-            {
-                average: row.average,
-                count: row.count,
-            },
-        ])
-    );
+    for (const row of rows) {
+        ratings.set(row.listingId, {
+            average: row.average,
+            count: Number(row.count),
+        });
+    }
+
+    return ratings;
 }
 
 export function findMyListings(

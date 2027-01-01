@@ -13,7 +13,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db:migrate": "prisma migrate deploy --config prisma.test.config.ts",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "worker:dev": "tsx src/worker.ts",
+    "worker": "node dist/worker.js"
   },
   "engines": {
     "node": ">=26.13.0 <27"

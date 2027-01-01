@@ -3841,7 +3841,8 @@ describe("Return lifecycle integrity", () => {
 
                 otherPartyContact: null,
                 overdue: false,
-                allowedActions: [],
+                allowedActions: ["REVIEW"],
+                reviewed: false,
             });
 
             const stored =

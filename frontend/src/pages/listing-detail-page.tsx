@@ -8,6 +8,7 @@ import { ApiError } from "@/features/auth/auth-client";
 import { useAuth } from "@/features/auth/use-auth";
 import { BookingRequestForm } from "@/features/bookings/components/booking-request-form";
 import { AvailabilityCalendar } from "@/features/listings/components/availability-calendar";
+import { ListingReviewsSection } from "@/features/listings/components/listing-reviews-section";
 import { getListingDetail } from "@/features/listings/listings-api";
 import type { ListingDetail } from "@/features/listings/listing.types";
 import {
@@ -396,6 +397,11 @@ export default function ListingDetailPage() {
                                 onTodayLoaded={handleTodayLoaded}
                             />
                         </div>
+
+                        <ListingReviewsSection
+                            listingId={listing.id}
+                            rating={listing.rating}
+                        />
                     </div>
                 )}
             </main>

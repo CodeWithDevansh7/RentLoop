@@ -1,7 +1,7 @@
 # RentLoop — Development Progress
 
-**Last updated:** 2026-12-30 (Phase 9 completion checkpoint; Phase 9 completed on 2026-12-28)\
-**Status:** Phases 1–9 complete, including verified rental handover, return, and functional rental lifecycle frontend. Developer reported final manual and backend regression verification complete. Phase 10 — Frontend Integration and UI/UX Polishing is next. The latest explicit frontend report is 140/140 tests passing.
+**Last updated:** 2026-12-31 (Phase 10 implementation checkpoint)\
+**Status:** Phases 1–10 implemented; Phase 10 visual iteration and navigation refinements accepted by the developer. Latest explicitly reported frontend verification: 169/169 tests, 0 lint errors and successful build, before the final landing/branding refinements. Rerun final frontend checks before committing. Phase 11 — Reviews, Notifications and Background Jobs (including dashboard summary) is next.
 
 ## Completed Phases
 
@@ -16,8 +16,9 @@
 - [x] Phase 8 — Booking Engine and Concurrency Control (backend, functional frontend and final verification)
 - [x] Phase 9 — Handover, Return and Rental Lifecycle (backend, functional frontend and final verification)
 
+- [x] Phase 10 — Frontend Integration and UI/UX Polishing (implementation complete; final post-refinement regression pending)
+
 ## Upcoming Phases
-- [ ] Phase 10 — Frontend Integration and UI/UX Polishing
 - [ ] Phase 11 — Reviews, Notifications and Background Jobs
 - [ ] Phase 12 — Testing, Docker and CI/CD
 - [ ] Phase 13 — Deployment and Documentation
@@ -453,7 +454,66 @@ Completed on 2026-12-28, as reported by the developer. No new tables, migrations
 - [x] Final check covered request/approval, borrower handover generation, lender verification -> ACTIVE, lender return generation, borrower verification -> COMPLETED, contacts/actions removed, future unused claims released; frontend automated report above.
 - [ ] Record exact final backend test totals/build/lint logs and Git commit hashes when available; confirm all intended Phase 9 commits locally. Synchronize this progress revision with local docs and project sources.
 
-## Implemented API Surface through Phase 9
+## Phase 10 — Frontend Integration and UI/UX Polishing (2026-12-30–31)
+
+Implementation complete per developer reports and accepted visual refinements. This phase preserves the existing validated backend, authentication, booking and verification logic; it does not introduce new dependencies or schema/API changes.
+
+### 10.1 — Frontend audit and design direction
+
+- [x] Reviewed marketplace, listings, booking and verification flows, dashboard, profile and onboarding for hierarchy, responsive layout, status labels and useful user-facing information.
+- [x] Adopted simple, consistent typography, indigo/blue/purple accents, native light/dark themes and existing shadcn/ui and Lucide components.
+- [x] Removed unnecessary visible internal identifiers and technical metadata where identified during the audit; identifiers remain available for routing and API calls.
+
+### 10.2 — Shared theme and navigation
+
+- [x] 10.2.1: Native light/dark theme, theme toggle, dark root class and color-scheme; safe theme preference persistence only. No authentication or verification data stored in browser storage.
+- [x] 10.2.2: Responsive AppHeader, active-route navigation, account/avatar dropdown with fallback initials, logout and onboarded Create Listing action. Preserved protected routing and authentication behavior.
+
+### 10.3 — Marketplace, listing detail and owner management
+
+- [x] 10.3.1: Consistent marketplace cards, cover-image fallback, two-line title clamp, category/condition, INR price, college and rating/no-reviews copy; responsive search/filter layout.
+- [x] 10.3.1: Listing detail and availability presentation aligned with the marketplace while retaining Back to marketplace and existing booking behavior.
+- [x] 10.3.2: My Listings thumbnail rows, readable statuses, view/edit/pause/resume/archive actions and clear empty/error states.
+- [x] 10.3.2: Edit-listing section navigation (details, images, availability), separate save feedback and existing publish/image/calendar workflows retained.
+
+### 10.4 — Booking and rental lifecycle presentation
+
+- [x] 10.4.1: Borrowing/Lending role labels, readable booking states, deadline and quoted-price copy, consent explanations and consistent booking list/detail presentation.
+- [x] 10.4.2: Concise lifecycle badges, scheduled return date in overdue notices, improved handover/return verification dialog copy and clear back navigation.
+- [x] Preserved backend allowedActions, authorization, consent rules, stale-state recovery, single-flight mutations and transient verification-code handling. No verification secrets or private contacts added to storage or logs.
+
+### 10.5.1 — Dashboard, profile, onboarding and login
+
+- [x] Dashboard layout with greeting/college, bounded rental and listing previews, role filters, attention items, upcoming exchanges and recent history. Separate borrowing/lending labels and meaningful status colors.
+- [x] New-user getting-started dashboard with marketplace and create-listing actions. isConfirmedNewUser() requires successful zero-item responses from all-role bookings, booking history and own listings; loading/error or terminal-only history is not mistaken for a new user. No extra requests or persisted new-user flag.
+- [x] RentalOverview presentation and zero-data guards prepared for authoritative analytics; deliberately not connected to fabricated totals or counts inferred from paginated previews.
+- [x] Profile layout improved; Google-managed identity remains read-only, optional college/personal/contact fields and consent/privacy explanations retained.
+- [x] Onboarding styled as a form with existing college search/manual entry and supported optional profile inputs; accepted by developer. Kept the simple working Google-only login rather than further redesigning it.
+- [x] Existing APIs and auth/router guards retained.
+
+### 10.5.2 — Public landing page and final branding
+
+- [x] Public landing page at /; marketplace remains /marketplace. Auth-aware navigation and lending CTAs preserve existing login/onboarding protection.
+- [x] Final landing design: image-led “Borrow more. Own less.” hero, concise benefit strip, seven photo-led category links, connected four-step Discover → Request → Exchange → Return timeline, dedicated lender section, final CTA and footer.
+- [x] Original illustrative campus/resource imagery used to communicate the product, not as actual marketplace listings. Both natural dark theme and warm light landing palette reviewed in developer screenshots.
+- [x] Reusable RentLoopBrand simplified to text-only two-tone wordmark (theme foreground for Rent; indigo/blue accent for Loop) across public/app headers, login, onboarding and footer. Standalone gradient R retained only in favicon; document title RentLoop — College Rental Marketplace.
+- [x] Brand link from marketplace/app header returns to /. Public header brand scroll-to-top behavior corrected and developer reported completion.
+- [x] Removed oversized empty product-showcase presentation from the accepted landing layout. An accessible screenshot carousel was previously implemented; do not surface blank placeholders. If a product showcase is retained/reintroduced, use sanitized real demo screenshots after Phase 11 analytics are complete.
+- [x] No fake ratings, usage metrics, testimonials, payment promises or unsupported trust claims introduced.
+
+### Phase 10 verification and commit gate
+
+- Reported frontend baseline entering Phase 10: 140 passing tests.
+- Targeted branding/new-user refinements: 166 passing tests (12 files); lint 0 errors, 24 warnings; build passed.
+- Initial 10.5.2 report: 169 passing tests (13 files); lint 0 errors, 25 warnings (reported React effect warnings); build passed. Vite reported a 562.47 kB minified chunk-size advisory.
+- Final landing redesign, wordmark cleanup and navigation changes happened after the last explicit automated report. Desktop light/dark visuals provided and design accepted; the final repository diff and post-refinement automated results have not been independently inspected in this chat.
+- [ ] Before committing: rerun frontend npm test, npm run lint and npm run build, inspect changed files and git diff --check; address genuine errors/regressions and document remaining warnings.
+- [ ] Verify guest/authenticated home navigation, scroll-to-top, marketplace category links and CTA routing; responsive layout and keyboard/focus behavior in both themes; smoke-test critical two-account rental flows.
+- [ ] Commit only intended Phase 10 changes and this tracker after verification. No backend contract or schema change was reported.
+
+Deferred to Phase 11: authoritative dashboard status distribution and listing analytics; review-backed ratings and review UI; transactional email and scheduled worker. Actual final product-demo screenshots remain optional until suitable sanitized data and completed analytics are available.
+
+## Implemented API Surface through Phase 10
 
 All application routes are under /api/v1 unless otherwise noted.
 
@@ -515,23 +575,57 @@ The finalized API_CONTRACTS.md remains authoritative. No changes to the canonica
 - Keep readiness migration requirements synchronized with future schema changes.
 - Preserve canonical custom migration SQL; never use db push for production.
 - Reviews, dashboard summary, background worker/outbox delivery, expired session cleanup and reminders remain to be implemented and tested. Booking and listing transactional outbox intents already exist. Verified handover and return are complete.
-- Phase 10: complete UI/UX audit; hide raw booking/listing UUIDs, internal error codes, enum values and unnecessary implementation metadata from user-facing views (retain route identifiers internally). Improve readable status/reason labels, navigation, responsive layouts and actual user workflows. Review the 21 reported non-blocking React effect lint warnings. Preserve the existing overall design unless the developer approves a targeted visual change.
+- Phase 10 UI implementation is complete. Final post-refinement regression, responsive checks and commit remain to be confirmed. Dashboard analytics must use the Phase 11 summary endpoint; never derive distribution totals from paginated cards. Product screenshots are optional after final analytics/review integration.
 - OpenAPI documentation, production least privilege, Docker packaging, CI/CD, deployment and final repository cleanup remain pending. Use meaningful comments explaining engineering decisions, genuine Git history and a reproducible README; remove debug logs, unused imports and redundant abstractions without weakening correctness. Target deployment by 2027-01-01, subject to verification and available time.
 
-## Next Development Work — Phase 10
+## Next Development Work — Phase 11: Reviews, Notifications and Background Jobs
 
-Phase 10 is the final frontend integration and UI/UX polishing phase, not a new frontend build. The developer likes the current design overall and wants to decide the improvements after reviewing the actual running frontend. Begin with an audit and agree on a prioritized, time-bounded plan before asking Antigravity to edit code.
+Phase 11 closes the remaining MVP product functionality, including the dashboard summary deferred from Phase 10. Work incrementally; the existing four finalized specification files remain authoritative. The following order is proposed to deliver the visible dashboard first, then reviews and background delivery.
 
-1. Inspect current desktop/mobile screens, navigation, user journeys, existing theme/typography/components, layout, empty/loading/error states, accessibility, and consistency. Request screenshots or actual current files as needed; distinguish observed issues from suggestions.
-2. Preserve the current visual identity and working flows. Agree which changes are necessary for a polished demo, which are optional and which can be deferred. Focus on renter/lender workflows, marketplace, listing details, create/edit/my listings, booking list/detail, authentication/onboarding, profile and dashboard presentation.
-3. Remove raw internal UUIDs from visible UI (retain for routing), unnecessary technical metadata, raw enum labels and raw implementation/error codes; present readable statuses, actionable feedback, dates/prices, consented contacts and role-based actions. Keep verification codes visible only in the authorized generation UI.
-4. Polish spacing, hierarchy, typography, buttons, forms, responsive behavior, navigation and meaningful empty/loading/error states using existing React, Tailwind, shadcn/ui and Lucide components. Do not add decorative clutter or unnecessary libraries, frameworks or abstractions.
-5. Preserve all backend contracts, auth/CSRF, guarded navigation, allowedActions, single-flight mutations, stale/ambiguous failure recovery, privacy and transient code handling. Do not rewrite validated logic for stylistic reasons. Use current dashboard data only; defer unimplemented summary/review/notification backend functionality to Phase 11.
-6. Review 21 existing non-blocking effect warnings and fix genuine defects where practical; don't suppress warnings or introduce regressions just to reduce the count. Remove unused code, debug output and unnecessary duplication only where safe.
-7. Use focused Antigravity prompts in approved parts. Inspect each report, run regression (baseline 140 frontend tests, build passed, 0 lint errors), and verify key two-account journeys on desktop/mobile. No new dependencies or backend/schema/API changes without a genuine implementation reason and explicit agreement.
-8. Update DEVELOPMENT_PROGRESS.md and commit once verified. Next Phase 11: reviews, dashboard summary as specified, transactional email/outbox delivery and scheduled jobs. Phase 12: testing, Docker and CI/CD. Phase 13: deployment, documentation and demo.
+### 11.1 — Authoritative dashboard summary and analytics
 
-Keep implementations concise, readable and interview-ready. The January 1, 2027 target remains aspirational; prioritize verified MVP deployment over optional polish and adjust the schedule based on remaining work.
+- [ ] Audit existing dashboard DTO, API client, RentalOverview, booking-read effective-status helpers, listing repository and database-clock handling.
+- [ ] Implement authenticated/onboarded GET /api/v1/dashboard per API_CONTRACTS.md §10. Counts scoped to current user (incoming = lender, outgoing = borrower); listingCounts published/paused/archived. Use a single SQL read or consistent snapshot and one authoritative read instant; no mutation on GET.
+- [ ] Extend the documented summary contract narrowly to include separate completed, cancelled, rejected and expired counts per role for the approved chart design, retaining aggregate history and asOf. NO_SHOW is an EXPIRED closed reason, not its own booking status. Update API documentation/types together; ensure history is sum of terminal statuses and overdue is a subset of active, never an additional slice.
+- [ ] Integrate actual summary data into RentalOverview: booking donut/pie chart, listing-status distribution/progress bars, role filtering, accessible legends, exact counts and percentages, meaningful loading/error/zero-data behavior. Keep bounded preview queries and accepted new-user experience. Do not derive totals from paginated lists or add fake data.
+- [ ] Test authorization, role scoping, all statuses, effective pending/no-show expiry, overdue and zero cases; test chart calculations and successful/error integration.
+
+### 11.2 — Borrower reviews and listing ratings
+
+- [ ] Implement POST /bookings/:bookingId/review and GET /listings/:listingId/reviews per API_CONTRACTS.md §10; only actual borrower on a COMPLETED booking, unique bookingId primary key, lock listing and recheck eligibility; concurrent duplicates return 409.
+- [ ] Validate integer rating 1–5 and optional trimmed comment <=1000 characters. No review edits/deletes, no lender/self-review; archived listing remains reviewable by actual completed borrower. Public reviews only for published items or owner of own hidden item, with pagination and safe PublicUser DTO.
+- [ ] Compute rating/count from existing reviews (no denormalized counter), integrate listing/detail and relevant booking reviewed state; verify any existing rating placeholders.
+- [ ] Add concise review submission and listing-review UI, empty states, real PostgreSQL authorization/concurrent duplicate tests and frontend tests.
+
+### 11.3 — Transactional email foundation
+
+- [ ] Choose a simple transactional email provider with developer approval, bounded timeout, typed configuration and a minimal adapter/test double. No live credentials in Git/logs.
+- [ ] Implement email templates for contracted booking events and return reminders; only necessary information and signed-in booking link. Resolve recipient's current Google email privately, never expose counterpart contacts or verification codes.
+- [ ] Audit existing transactionally inserted outbox intents against the event/recipient matrix. Preserve unique (booking_id,event_type,recipient_id) and atomic booking/outbox writes; avoid duplicate intent infrastructure.
+
+### 11.4 — Durable outbox delivery worker
+
+- [ ] Claim one ready PENDING row per short transaction via parameterized FOR UPDATE SKIP LOCKED, fresh claim_id, two-minute lease longer than provider timeout, attempt increment; commit before external email call.
+- [ ] Conditional finalization on CLAIMED + matching claim_id. SENT on known success; definite transient non-delivery retries after 1/2/4/8 minutes (maximum five attempts), definite permanent failure/exhaustion FAILED. Expired lease or ambiguous delivery -> UNCERTAIN, no blind resend absent reliable provider deduplication.
+- [ ] Use stable outbox UUID as provider idempotency key if supported. Sanitize diagnostic logs; preserve dashboard as authoritative. External exactly-once delivery is not guaranteed.
+- [ ] Test concurrent claims, stale claim ownership, success/retry/failure/uncertain and state machine invariants on real PostgreSQL using a fake provider. Never hold outbox locks while acquiring listing locks.
+
+### 11.5 — Expiry, reminder and cleanup jobs
+
+- [ ] Implement bounded, nonoverlapping minute scheduler in worker process from same codebase/image, with restart rescans and graceful shutdown.
+- [ ] Reuse existing listing-lock/reconciliation services for overdue PENDING deadlines and CONFIRMED no-show expiry; release claims atomically and insert existing outbox intents. Do not duplicate business rules or depend on scheduler timeliness for action eligibility.
+- [ ] RETURN_DUE only for ACTIVE on due day IST (skip if missed); RETURN_OVERDUE once for ACTIVE past due date. Deduplicate durable intent and recheck eligibility before dispatch; mark completed/ineligible reminders SKIPPED.
+- [ ] Clean expired session families/token history in bounded batches under session locks; preserve consumed token hashes until expiry.
+- [ ] Test delayed worker, duplicate ticks, missed reminders, completed-before-dispatch, concurrency and failure isolation. No public jobs/retry endpoints or notification center.
+
+### 11.6 — Integration and completion gate
+
+- [ ] Verify dashboard, review and rating flows with demo data and two accounts; confirm emails through safe development/test provider.
+- [ ] Run full backend and frontend tests, lint and builds; review auth/privacy, outbox delivery safety, concurrency and regression on real PostgreSQL.
+- [ ] If useful, capture sanitized product screenshots (marketplace, detail/calendar, booking management, dashboard, listing management) for the demo/README or compact landing showcase; no private emails, phone numbers, tokens or verification codes.
+- [ ] Update API_CONTRACTS.md with approved dashboard extension and update this progress tracker. Commit Phase 11 with a descriptive message after verification.
+
+Phase 12 remains testing, Docker packaging and CI/CD. Phase 13 remains deployment, documentation and demo. Keep the January 1, 2027 target aspirational; prioritize verified core functionality and deployment over optional polish. Do not introduce Redis, BullMQ, a notification center, microservices, payments or unrelated scope.
 
 ## Source of Truth
 

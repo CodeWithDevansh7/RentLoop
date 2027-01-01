@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
 import { useAuth } from "@/features/auth/use-auth";
 import { BookingActionsPanel } from "@/features/bookings/components/booking-actions-panel";
+import { ReviewBookingSection } from "@/features/bookings/components/review-booking-section";
 import { getBookingDetail } from "@/features/bookings/bookings-api";
 import type { BookingDetail } from "@/features/bookings/booking.types";
 import {
@@ -342,6 +343,12 @@ export default function BookingDetailPage() {
                             onRequireVerification={handleRequireVerification}
                             onRefresh={handleRefresh}
                             onUpdated={handleActionUpdated}
+                        />
+
+                        <ReviewBookingSection
+                            booking={booking}
+                            onSubmitted={setActionSuccess}
+                            onRefresh={handleRefresh}
                         />
 
                         {/* Rental dates & pricing */}

@@ -883,22 +883,19 @@ export async function replaceListingImages(
 }
 
 async function toListingPage(
-    db: Prisma.TransactionClient,
+    tx: Prisma.TransactionClient,
     listings: ListingSummaryRow[],
     query: PaginationInput,
 ) {
-    const { data, meta } = getPageResult(
-        listings,
-        query
-    );
+    const page = getPageResult(listings, query);
 
     const ratings = await getListingRatings(
-        db,
-        data.map(listing => listing.id)
+        tx,
+        page.data.map(listing => listing.id)
     );
 
     return {
-        data: data.map(listing =>
+        data: page.data.map(listing =>
             toListingSummaryDto(
                 listing,
                 ratings.get(listing.id) ?? {
@@ -908,7 +905,7 @@ async function toListingPage(
             )
         ),
 
-        meta,
+        meta: page.meta,
     };
 }
 

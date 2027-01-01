@@ -7,12 +7,11 @@ export type BookingAnalyticsRole = "all" | "borrower" | "lender";
 
 /**
  * Authoritative booking counts for a single role direction.
+ * Aligned with backend `BookingCounts` DTO.
  *
- * NOTE: `overdue` is a subset of `active` and must NEVER be added
- * to the booking status total.
- * Individual terminal status counts (`completed`, `cancelled`, `rejected`,
- * `expired`) correspond to the planned additive Phase 11 refinement to
- * `GET /dashboard` (the initial contract defines an aggregate `history` count).
+ * NOTE: `overdue` is a subset of `active` and `history` is an aggregate
+ * terminal count — neither may be added to the booking status total or
+ * rendered as an extra donut segment.
  */
 export interface DashboardBookingStatusCounts {
     pending: number;
@@ -23,6 +22,7 @@ export interface DashboardBookingStatusCounts {
     cancelled: number;
     rejected: number;
     expired: number;
+    history: number;
 }
 
 export interface DashboardListingCounts {
@@ -35,7 +35,7 @@ export interface DashboardSummaryData {
     incoming: DashboardBookingStatusCounts;
     outgoing: DashboardBookingStatusCounts;
     listingCounts: DashboardListingCounts;
-    asOf?: string;
+    asOf: string;
 }
 
 export interface DistributionSegment<TStatus extends string> {
@@ -98,7 +98,7 @@ export const LISTING_STATUS_COLOR_VAR: Record<ListingStatus, string> = {
 
 const BOOKING_STATUS_FIELD: Record<
     BookingStatus,
-    keyof Omit<DashboardBookingStatusCounts, "overdue">
+    keyof Omit<DashboardBookingStatusCounts, "overdue" | "history">
 > = {
     PENDING: "pending",
     CONFIRMED: "confirmed",
@@ -171,6 +171,9 @@ export function resolveBookingCountsForRole(
         expired:
             safeNonNegativeCount(summary.outgoing.expired) +
             safeNonNegativeCount(summary.incoming.expired),
+        history:
+            safeNonNegativeCount(summary.outgoing.history) +
+            safeNonNegativeCount(summary.incoming.history),
     };
 }
 

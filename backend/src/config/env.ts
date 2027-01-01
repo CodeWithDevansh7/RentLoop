@@ -37,7 +37,11 @@ const envSchema = z.object({
     CLOUDINARY_API_SECRET: optionalString,
 
     MAIL_API_KEY: optionalString,
-    MAIL_FROM: optionalString
+
+    MAIL_FROM: z.preprocess(
+        value => value === "" ? undefined : value,
+        z.email().optional()
+    )
 }).superRefine((data, ctx) => {
     if (
         !URL.canParse(data.APP_ORIGIN) ||
@@ -124,6 +128,17 @@ const envSchema = z.object({
                 message: "Production requires Google OAuth credentials"
             });
         }
+    }
+
+    if (
+        Boolean(data.MAIL_API_KEY) !==
+        Boolean(data.MAIL_FROM)
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["MAIL_API_KEY"],
+            message: "Email credentials must be configured together"
+        });
     }
 });
 

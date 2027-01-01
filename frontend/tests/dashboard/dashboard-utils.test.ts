@@ -1,14 +1,53 @@
 import { describe, it, expect } from "vitest";
 
 import type { BookingSummary } from "../../src/features/bookings/booking.types";
+import type { DashboardSummaryData } from "../../src/features/dashboard/analytics-utils";
 import {
     buildUpcomingExchanges,
     filterNonTerminalRentals,
     formatMonthDayBlock,
     getFirstName,
     getUpcomingExchangeInfo,
-    isConfirmedNewUser,
+    isNewUserFromSummary,
 } from "../../src/features/dashboard/dashboard-utils";
+
+function makeSummary(
+    overrides: Partial<DashboardSummaryData> = {}
+): DashboardSummaryData {
+    return {
+        listingCounts: {
+            published: 0,
+            paused: 0,
+            archived: 0,
+            ...overrides.listingCounts,
+        },
+        incoming: {
+            pending: 0,
+            confirmed: 0,
+            active: 0,
+            overdue: 0,
+            completed: 0,
+            cancelled: 0,
+            rejected: 0,
+            expired: 0,
+            history: 0,
+            ...overrides.incoming,
+        },
+        outgoing: {
+            pending: 0,
+            confirmed: 0,
+            active: 0,
+            overdue: 0,
+            completed: 0,
+            cancelled: 0,
+            rejected: 0,
+            expired: 0,
+            history: 0,
+            ...overrides.outgoing,
+        },
+        asOf: overrides.asOf ?? "2027-01-01T10:00:00.000Z",
+    };
+}
 
 function makeBooking(overrides: Partial<BookingSummary>): BookingSummary {
     return {
@@ -132,83 +171,76 @@ describe("Dashboard helpers", () => {
         ]);
     });
 
-    it("identifies a confirmed new user only when all scoped API checks succeed with zero activity", () => {
-        // Truly new user: all checks succeeded with 0
-        expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 0,
-                historyLoaded: true,
-                historyCount: 0,
-                listingsLoaded: true,
-                listingsCount: 0,
-            })
-        ).toBe(true);
+    it("identifies a new user strictly from authoritative summary counts", () => {
+        // Loading or failed summary must never show new-user dashboard
+        expect(isNewUserFromSummary(null)).toBe(false);
 
-        // Still loading or failed request must never show new-user dashboard
+        // Truly new user: zero listings and zero incoming/outgoing bookings
+        expect(isNewUserFromSummary(makeSummary())).toBe(true);
+
+        // Any listing (even archived) excludes new-user state
         expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: false,
-                allBookingsCount: 0,
-                historyLoaded: true,
-                historyCount: 0,
-                listingsLoaded: true,
-                listingsCount: 0,
-            })
-        ).toBe(false);
-        expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 0,
-                historyLoaded: false,
-                historyCount: 0,
-                listingsLoaded: true,
-                listingsCount: 0,
-            })
-        ).toBe(false);
-        expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 0,
-                historyLoaded: true,
-                historyCount: 0,
-                listingsLoaded: false,
-                listingsCount: 0,
-            })
+            isNewUserFromSummary(
+                makeSummary({
+                    listingCounts: { published: 0, paused: 0, archived: 1 },
+                })
+            )
         ).toBe(false);
 
-        // Past terminal history alone excludes new-user state
+        // Any incoming or outgoing booking status excludes new-user state
         expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 0,
-                historyLoaded: true,
-                historyCount: 1,
-                listingsLoaded: true,
-                listingsCount: 0,
-            })
+            isNewUserFromSummary(
+                makeSummary({
+                    incoming: {
+                        pending: 1,
+                        confirmed: 0,
+                        active: 0,
+                        overdue: 0,
+                        completed: 0,
+                        cancelled: 0,
+                        rejected: 0,
+                        expired: 0,
+                        history: 0,
+                    },
+                })
+            )
         ).toBe(false);
 
-        // Existing bookings or listings exclude new-user state
         expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 2,
-                historyLoaded: true,
-                historyCount: 0,
-                listingsLoaded: true,
-                listingsCount: 0,
-            })
+            isNewUserFromSummary(
+                makeSummary({
+                    outgoing: {
+                        pending: 0,
+                        confirmed: 0,
+                        active: 0,
+                        overdue: 0,
+                        completed: 1,
+                        cancelled: 0,
+                        rejected: 0,
+                        expired: 0,
+                        history: 1,
+                    },
+                })
+            )
         ).toBe(false);
+
+        // Aggregate history count alone excludes new-user state
         expect(
-            isConfirmedNewUser({
-                allBookingsLoaded: true,
-                allBookingsCount: 0,
-                historyLoaded: true,
-                historyCount: 0,
-                listingsLoaded: true,
-                listingsCount: 1,
-            })
+            isNewUserFromSummary(
+                makeSummary({
+                    outgoing: {
+                        pending: 0,
+                        confirmed: 0,
+                        active: 0,
+                        overdue: 0,
+                        completed: 0,
+                        cancelled: 0,
+                        rejected: 0,
+                        expired: 0,
+                        history: 1,
+                    },
+                })
+            )
         ).toBe(false);
     });
 });

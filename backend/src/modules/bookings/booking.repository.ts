@@ -698,3 +698,99 @@ export function releaseReservationsAfterReturn(
             AND claim_date > ${returnDate}::date
     `;
 }
+
+
+export function findExpiryListingCandidates(
+    db: Prisma.TransactionClient,
+    limitPerType = 25,
+) {
+    return db.$queryRaw<
+        { listingId: string }[]
+    >`
+        WITH pending AS (
+            SELECT listing_id
+
+            FROM bookings
+
+            WHERE status = 'PENDING'
+                AND pending_expires_at <= statement_timestamp()
+
+            ORDER BY pending_expires_at, id
+
+            LIMIT ${limitPerType}::integer
+        ),
+        no_show AS (
+            SELECT listing_id
+
+            FROM bookings
+
+            WHERE status = 'CONFIRMED'
+                AND end_date < (
+                    statement_timestamp()
+                    AT TIME ZONE 'Asia/Kolkata'
+                )::date
+
+            ORDER BY end_date, id
+
+            LIMIT ${limitPerType}::integer
+        )
+
+        SELECT listing_id AS "listingId"
+        FROM pending
+
+        UNION
+
+        SELECT listing_id AS "listingId"
+        FROM no_show
+    `;
+}
+
+
+export function findReturnReminderCandidates(
+    db: Prisma.TransactionClient,
+    limit = 50,
+) {
+    return db.$queryRaw<
+        {
+            bookingId: string;
+            listingId: string;
+        }[]
+    >`
+        SELECT
+            b.id AS "bookingId",
+            b.listing_id AS "listingId"
+
+        FROM bookings b
+
+        WHERE b.status = 'ACTIVE'
+
+            AND b.end_date <= (
+                statement_timestamp()
+                AT TIME ZONE 'Asia/Kolkata'
+            )::date
+
+            AND NOT EXISTS (
+                SELECT 1
+                FROM notification_outbox n
+
+                WHERE n.booking_id = b.id
+                    AND n.recipient_id = b.borrower_id
+
+                    AND n.event_type = CASE
+
+                        WHEN b.end_date = (
+                            statement_timestamp()
+                            AT TIME ZONE 'Asia/Kolkata'
+                        )::date
+
+                        THEN 'RETURN_DUE'
+
+                        ELSE 'RETURN_OVERDUE'
+                    END
+            )
+
+        ORDER BY b.end_date, b.id
+
+        LIMIT ${limit}::integer
+    `;
+}

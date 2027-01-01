@@ -3,6 +3,7 @@ import { Archive, Eye, ImageOff, Pause, Pencil, Play, Plus } from "lucide-react"
 import { Link, useSearchParams } from "react-router-dom";
 
 import { AppHeader } from "@/components/app-header";
+import { PaginationNav } from "@/components/pagination-nav";
 import { Button } from "@/components/ui/button";
 import { formatListingApiError } from "@/features/listings/listing-form-utils";
 import {
@@ -13,7 +14,11 @@ import type {
     ListingStatus,
     ListingSummary,
 } from "@/features/listings/listing.types";
-import { formatInr, formatStatus } from "@/features/listings/listing-utils";
+import {
+    formatInr,
+    formatStatus,
+    parsePaginationValue,
+} from "@/features/listings/listing-utils";
 
 const PAGE_LIMIT = 20;
 
@@ -43,15 +48,6 @@ function parseStatusFilter(value: string | null): StatusFilter {
     return "ALL";
 }
 
-function parsePage(value: string | null): number {
-    if (!value || !/^\d+$/.test(value)) {
-        return 1;
-    }
-
-    const parsed = Number(value);
-    return parsed >= 1 && parsed <= 1000 ? parsed : 1;
-}
-
 interface PendingTransition {
     listingId: string;
     title: string;
@@ -67,14 +63,19 @@ export default function MyListingsPage() {
     );
 
     const page = useMemo(
-        () => parsePage(searchParams.get("page")),
+        () => parsePaginationValue(searchParams.get("page"), 1, 1000),
+        [searchParams]
+    );
+
+    const limit = useMemo(
+        () => parsePaginationValue(searchParams.get("limit"), PAGE_LIMIT, 50),
         [searchParams]
     );
 
     const [listings, setListings] = useState<ListingSummary[]>([]);
     const [meta, setMeta] = useState({
         page: 1,
-        limit: PAGE_LIMIT,
+        limit,
         hasNext: false,
     });
     const [loading, setLoading] = useState(true);
@@ -102,7 +103,7 @@ export default function MyListingsPage() {
             {
                 status: statusFilter === "ALL" ? undefined : statusFilter,
                 page,
-                limit: PAGE_LIMIT,
+                limit,
             },
             controller.signal
         )
@@ -115,7 +116,7 @@ export default function MyListingsPage() {
                 setMeta(
                     result.meta ?? {
                         page,
-                        limit: PAGE_LIMIT,
+                        limit,
                         hasNext: false,
                     }
                 );
@@ -128,7 +129,7 @@ export default function MyListingsPage() {
                 setListings([]);
                 setMeta({
                     page,
-                    limit: PAGE_LIMIT,
+                    limit,
                     hasNext: false,
                 });
                 setLoadError(
@@ -142,7 +143,7 @@ export default function MyListingsPage() {
             });
 
         return () => controller.abort();
-    }, [statusFilter, page, reloadToken]);
+    }, [statusFilter, page, limit, reloadToken]);
 
     function handleStatusFilterChange(next: StatusFilter) {
         setPendingTransition(null);
@@ -154,6 +155,7 @@ export default function MyListingsPage() {
             params.set("status", next);
         }
         params.set("page", "1");
+        params.set("limit", String(limit));
         setSearchParams(params);
     }
 
@@ -162,6 +164,7 @@ export default function MyListingsPage() {
 
         const params = new URLSearchParams(searchParams);
         params.set("page", String(nextPage));
+        params.set("limit", String(limit));
         setSearchParams(params);
     }
 
@@ -310,28 +313,52 @@ export default function MyListingsPage() {
                 )}
 
                 {!loading && !loadError && listings.length === 0 && (
-                    <div className="space-y-3 rounded-lg border bg-card p-8 text-center">
-                        <p className="text-sm text-muted-foreground">
-                            {statusFilter === "ALL"
-                                ? "You have not created any listings yet."
-                                : `No ${formatStatus(statusFilter).toLowerCase()} listings found.`}
-                        </p>
-                        {statusFilter === "ALL" ? (
-                            <Link
-                                to="/listings/new"
-                                className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                            >
-                                Create your first listing
-                            </Link>
-                        ) : (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleStatusFilterChange("ALL")}
-                            >
-                                Show all listings
-                            </Button>
+                    <div className="space-y-4">
+                        <div className="space-y-3 rounded-lg border bg-card p-8 text-center">
+                            <p className="text-sm text-muted-foreground">
+                                {page > 1
+                                    ? "No listings found on this page."
+                                    : statusFilter === "ALL"
+                                        ? "You have not created any listings yet."
+                                        : `No ${formatStatus(statusFilter).toLowerCase()} listings found.`}
+                            </p>
+                            {page > 1 ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handlePageChange(1)}
+                                >
+                                    Back to page 1
+                                </Button>
+                            ) : statusFilter === "ALL" ? (
+                                <Link
+                                    to="/listings/new"
+                                    className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                                >
+                                    Create your first listing
+                                </Link>
+                            ) : (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleStatusFilterChange("ALL")}
+                                >
+                                    Show all listings
+                                </Button>
+                            )}
+                        </div>
+
+                        {page > 1 && (
+                            <PaginationNav
+                                page={meta.page}
+                                limit={meta.limit}
+                                hasNext={meta.hasNext}
+                                loading={loading}
+                                disabled={mutatingId !== null}
+                                onPageChange={handlePageChange}
+                            />
                         )}
                     </div>
                 )}
@@ -584,41 +611,14 @@ export default function MyListingsPage() {
                             })}
                         </ul>
 
-                        <nav
-                            aria-label="Pagination"
-                            className="flex flex-wrap items-center justify-between gap-4 border-t pt-4 text-sm"
-                        >
-                            <span className="text-muted-foreground">
-                                Page {meta.page} · Showing up to {meta.limit} per page
-                            </span>
-
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={meta.page <= 1 || loading || mutatingId !== null}
-                                    onClick={() => handlePageChange(meta.page - 1)}
-                                >
-                                    Previous
-                                </Button>
-
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={
-                                        !meta.hasNext ||
-                                        loading ||
-                                        meta.page >= 1000 ||
-                                        mutatingId !== null
-                                    }
-                                    onClick={() => handlePageChange(meta.page + 1)}
-                                >
-                                    Next
-                                </Button>
-                            </div>
-                        </nav>
+                        <PaginationNav
+                            page={meta.page}
+                            limit={meta.limit}
+                            hasNext={meta.hasNext}
+                            loading={loading}
+                            disabled={mutatingId !== null}
+                            onPageChange={handlePageChange}
+                        />
                     </section>
                 )}
             </main>

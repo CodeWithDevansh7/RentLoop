@@ -152,6 +152,7 @@ export function getAllowedBookingActions(
     role: BookingRole,
     approvalAvailable: boolean,
     handoverAvailable = false,
+    reviewed = true,
 ): BookingAction[] {
 
     if (status === "PENDING") {
@@ -178,6 +179,14 @@ export function getAllowedBookingActions(
         return role === "LENDER"
             ? ["GENERATE_RETURN"]
             : ["VERIFY_RETURN"];
+    }
+
+    if (
+        status === "COMPLETED" &&
+        role === "BORROWER" &&
+        !reviewed
+    ) {
+        return ["REVIEW"];
     }
 
     return [];

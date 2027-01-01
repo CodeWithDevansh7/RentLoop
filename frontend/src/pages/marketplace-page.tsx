@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { AppHeader } from "@/components/app-header";
+import { PaginationNav } from "@/components/pagination-nav";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/features/auth/auth-client";
 import { ListingCard } from "@/features/listings/components/listing-card";
@@ -19,6 +20,8 @@ import type {
     ListingSummary,
 } from "@/features/listings/listing.types";
 
+import { parsePaginationValue } from "@/features/listings/listing-utils";
+
 const PAGE_LIMIT = 20;
 
 const VALID_SORTS: ListingSort[] = ["newest", "price_asc", "price_desc"];
@@ -27,20 +30,6 @@ function parseSort(value: string | null): ListingSort {
     return VALID_SORTS.includes(value as ListingSort)
         ? (value as ListingSort)
         : "newest";
-}
-
-function parsePaginationValue(
-    value: string | null,
-    fallback: number,
-    maximum: number
-): number {
-    if (!value || !/^[1-9]\d*$/.test(value)) {
-        return fallback;
-    }
-
-    const parsed = Number(value);
-
-    return parsed <= maximum ? parsed : fallback;
 }
 
 export default function MarketplacePage() {
@@ -256,18 +245,43 @@ export default function MarketplacePage() {
                 )}
 
                 {!loading && !error && listings.length === 0 && (
-                    <div className="space-y-3 rounded-lg border bg-card p-8 text-center">
-                        <p className="text-sm text-muted-foreground">
-                            No listings matched your filters.
-                        </p>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={handleClearFilters}
-                        >
-                            Clear filters
-                        </Button>
+                    <div className="space-y-4">
+                        <div className="space-y-3 rounded-lg border bg-card p-8 text-center">
+                            <p className="text-sm text-muted-foreground">
+                                {page > 1
+                                    ? "No listings found on this page."
+                                    : "No listings matched your filters."}
+                            </p>
+                            {page > 1 ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handlePageChange(1)}
+                                >
+                                    Back to page 1
+                                </Button>
+                            ) : (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleClearFilters}
+                                >
+                                    Clear filters
+                                </Button>
+                            )}
+                        </div>
+
+                        {page > 1 && (
+                            <PaginationNav
+                                page={meta.page}
+                                limit={meta.limit}
+                                hasNext={meta.hasNext}
+                                loading={loading}
+                                onPageChange={handlePageChange}
+                            />
+                        )}
                     </div>
                 )}
 
@@ -279,36 +293,13 @@ export default function MarketplacePage() {
                             ))}
                         </div>
 
-                        <nav
-                            aria-label="Pagination"
-                            className="flex flex-wrap items-center justify-between gap-4 border-t pt-4 text-sm"
-                        >
-                            <span className="text-muted-foreground">
-                                Page {meta.page} · Showing up to {meta.limit} per page
-                            </span>
-
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={meta.page <= 1 || loading}
-                                    onClick={() => handlePageChange(meta.page - 1)}
-                                >
-                                    Previous
-                                </Button>
-
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={!meta.hasNext || loading || meta.page >= 1000}
-                                    onClick={() => handlePageChange(meta.page + 1)}
-                                >
-                                    Next
-                                </Button>
-                            </div>
-                        </nav>
+                        <PaginationNav
+                            page={meta.page}
+                            limit={meta.limit}
+                            hasNext={meta.hasNext}
+                            loading={loading}
+                            onPageChange={handlePageChange}
+                        />
                     </section>
                 )}
             </main>

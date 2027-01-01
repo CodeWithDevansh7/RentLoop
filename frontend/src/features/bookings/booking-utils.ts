@@ -14,6 +14,7 @@ import type {
     CancelBookingInput,
     ContactMethod,
     CreateBookingInput,
+    CreateReviewInput,
     RejectBookingInput,
     SharedContact,
 } from "./booking.types";
@@ -28,6 +29,7 @@ export const BOOKINGS_DEFAULT_LIMIT = 20;
 export const BOOKINGS_MAX_LIMIT = 50;
 export const BOOKINGS_MAX_PAGE = 1000;
 export const MAX_BOOKING_REASON_LENGTH = 500;
+export const MAX_REVIEW_COMMENT_LENGTH = 1000;
 export const VERIFICATION_CODE_LENGTH = 6;
 
 const VERIFICATION_CODE_PATTERN = /^[0-9]{6}$/;
@@ -161,6 +163,48 @@ export function buildCancelBookingPayload(
 ): CancelBookingInput {
     const trimmed = reason?.trim() ?? "";
     return trimmed ? { reason: trimmed } : {};
+}
+
+export function canSubmitReview(booking: {
+    allowedActions: BookingAction[];
+    reviewed: boolean;
+}): boolean {
+    return booking.allowedActions.includes("REVIEW") && !booking.reviewed;
+}
+
+export function validateReviewInput(
+    rating: number | null,
+    comment: string
+): string | null {
+    if (
+        rating === null ||
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+    ) {
+        return "Please select a rating from 1 to 5 stars.";
+    }
+
+    const trimmed = comment.trim();
+
+    if (trimmed.length > MAX_REVIEW_COMMENT_LENGTH) {
+        return `Comment must be at most ${MAX_REVIEW_COMMENT_LENGTH} characters.`;
+    }
+
+    if (trimmed.includes("\0")) {
+        return "Comment contains an invalid character.";
+    }
+
+    return null;
+}
+
+export function buildCreateReviewPayload(
+    rating: number,
+    comment?: string
+): CreateReviewInput {
+    const trimmed = comment?.trim() ?? "";
+
+    return trimmed ? { rating, comment: trimmed } : { rating };
 }
 
 const CONFLICT_OR_STATE_ERROR_CODES = new Set([
@@ -646,6 +690,8 @@ export function formatBookingApiError(
             return error.message || "This booking deadline has already passed. Refreshing current status.";
         case "INVALID_STATE":
             return error.message || "This action is no longer valid for the booking's current status.";
+        case "DUPLICATE_REVIEW":
+            return "This rental has already been reviewed.";
         case "DUPLICATE_PENDING_REQUEST":
             return error.message || "You already have a pending request overlapping these dates.";
         case "LISTING_UNAVAILABLE":

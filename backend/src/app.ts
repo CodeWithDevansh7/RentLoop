@@ -16,6 +16,7 @@ import userRoutes from "./modules/users/user.routes.js";
 import catalogRoutes from "./modules/catalog/catalog.routes.js";
 import listingRoutes from "./modules/listings/listing.routes.js";
 import bookingRoutes from "./modules/bookings/booking.routes.js";
+import dashboardRoutes from "./modules/dashboard/dashboard.routes.js";
 
 
 const app = express();
@@ -54,6 +55,7 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1", catalogRoutes);
 app.use("/api/v1/listings", listingRoutes);
 app.use("/api/v1/bookings", bookingRoutes);
+app.use("/api/v1/dashboard", dashboardRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

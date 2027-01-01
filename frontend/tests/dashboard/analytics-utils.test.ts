@@ -21,6 +21,7 @@ const sampleSummary: DashboardSummaryData = {
         cancelled: 1,
         rejected: 1,
         expired: 1,
+        history: 6, // aggregate of terminal statuses — must NOT add to total
     },
     outgoing: {
         pending: 1,
@@ -31,12 +32,14 @@ const sampleSummary: DashboardSummaryData = {
         cancelled: 2,
         rejected: 0,
         expired: 0,
+        history: 6,
     },
     listingCounts: {
         published: 5,
         paused: 2,
         archived: 3,
     },
+    asOf: "2027-01-01T10:00:00.000Z",
 };
 
 const emptySummary: DashboardSummaryData = {
@@ -49,6 +52,7 @@ const emptySummary: DashboardSummaryData = {
         cancelled: 0,
         rejected: 0,
         expired: 0,
+        history: 0,
     },
     outgoing: {
         pending: 0,
@@ -59,12 +63,14 @@ const emptySummary: DashboardSummaryData = {
         cancelled: 0,
         rejected: 0,
         expired: 0,
+        history: 0,
     },
     listingCounts: {
         published: 0,
         paused: 0,
         archived: 0,
     },
+    asOf: "2027-01-01T10:00:00.000Z",
 };
 
 describe("Dashboard analytics utilities", () => {

@@ -32,6 +32,19 @@ export interface RatingSummary {
     count: number;
 }
 
+export interface ListingReview {
+    bookingId: string;
+    author: PublicUser;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+}
+
+export interface ListingReviewsParams {
+    page?: number;
+    limit?: number;
+}
+
 export interface ListingSummary {
     id: string;
     title: string;

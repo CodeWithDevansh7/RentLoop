@@ -1811,3 +1811,34 @@ export function verifyReturnCode(
         }
     );
 }
+
+
+export function reconcileExpiredListing(
+    listingId: string,
+): Promise<number> {
+    return runListingTransaction(async tx => {
+        if (!await lockListing(tx, listingId)) {
+            return 0;
+        }
+
+        const listing = await findBookingListing(
+            tx,
+            listingId
+        );
+
+        if (!listing) {
+            return 0;
+        }
+
+        const clock = await readDatabaseClock(tx);
+
+        const result = await reconcileListingBookings(
+            tx,
+            listingId,
+            listing.ownerId,
+            clock
+        );
+
+        return result.expiredCount;
+    });
+}

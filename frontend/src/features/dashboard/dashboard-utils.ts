@@ -1,6 +1,11 @@
 import type { BookingSummary } from "../bookings/booking.types";
 import { isTerminalBookingStatus } from "../bookings/booking-utils";
 import { isValidIsoDate } from "../listings/listing-utils";
+import {
+    computeBookingStatusDistribution,
+    computeListingStatusDistribution,
+    type DashboardSummaryData,
+} from "./analytics-utils";
 
 const SHORT_MONTHS = [
     "Jan",
@@ -118,38 +123,24 @@ export function filterNonTerminalRentals(
     );
 }
 
-export interface NewUserSignals {
-    /** True only after GET /bookings?role=all succeeded without error. */
-    allBookingsLoaded: boolean;
-    /** Raw (unfiltered) count from GET /bookings?role=all. */
-    allBookingsCount: number;
-    /** True only after GET /bookings?history=true succeeded without error. */
-    historyLoaded: boolean;
-    /** Count from GET /bookings?history=true (includes completed/rejected/cancelled/expired). */
-    historyCount: number;
-    /** True only after GET /users/me/listings succeeded without error. */
-    listingsLoaded: boolean;
-    /** Count from GET /users/me/listings (includes published/paused/archived). */
-    listingsCount: number;
-}
-
 /**
- * Determines whether the user is genuinely new (no listings and no bookings,
- * including no terminal history). Returns false while loading, on any error,
- * or if any activity exists.
+ * Determines whether the user is genuinely new using authoritative summary counts.
+ * Returns false while summary data is loading or unavailable (null).
  */
-export function isConfirmedNewUser(signals: NewUserSignals): boolean {
-    if (
-        !signals.allBookingsLoaded ||
-        !signals.historyLoaded ||
-        !signals.listingsLoaded
-    ) {
+export function isNewUserFromSummary(
+    summary: DashboardSummaryData | null
+): boolean {
+    if (!summary) {
         return false;
     }
 
+    const listings = computeListingStatusDistribution(summary.listingCounts);
+    const bookings = computeBookingStatusDistribution(summary, "all");
+
     return (
-        signals.allBookingsCount === 0 &&
-        signals.historyCount === 0 &&
-        signals.listingsCount === 0
+        listings.total === 0 &&
+        bookings.total === 0 &&
+        summary.incoming.history === 0 &&
+        summary.outgoing.history === 0
     );
 }

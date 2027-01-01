@@ -10,6 +10,8 @@ import type {
     ListingAvailability,
     ListingDetail,
     ListingFieldsInput,
+    ListingReview,
+    ListingReviewsParams,
     ListingStatus,
     ListingSummary,
     MyListingsParams,
@@ -90,6 +92,26 @@ export function getListingAvailability(
 
     return publicRequest<ListingAvailability>(
         `/listings/${encodeURIComponent(listingId)}/availability?${search.toString()}`,
+        { signal }
+    );
+}
+
+export function getListingReviews(
+    listingId: string,
+    params: ListingReviewsParams = {},
+    signal?: AbortSignal
+): Promise<ApiSuccess<ListingReview[]>> {
+    const search = new URLSearchParams();
+
+    if (params.page !== undefined) search.set("page", String(params.page));
+    if (params.limit !== undefined) search.set("limit", String(params.limit));
+
+    const query = search.toString();
+
+    return publicRequest<ListingReview[]>(
+        query
+            ? `/listings/${encodeURIComponent(listingId)}/reviews?${query}`
+            : `/listings/${encodeURIComponent(listingId)}/reviews`,
         { signal }
     );
 }

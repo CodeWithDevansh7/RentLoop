@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
     buildDonutConicGradient,
     computeBookingStatusDistribution,
@@ -20,23 +21,64 @@ const ANALYTICS_ROLE_OPTIONS: { value: BookingAnalyticsRole; label: string }[] =
 
 interface RentalOverviewProps {
     summary: DashboardSummaryData | null;
+    loading?: boolean;
+    error?: string;
+    onRetry?: () => void;
     defaultRole?: BookingAnalyticsRole;
 }
 
 /**
- * Phase 11-ready analytics region featuring:
+ * Dashboard analytics region featuring:
  * - Compact CSS conic-gradient donut chart for the 7 booking statuses
  *   with an All / Borrowing / Lending filter.
  * - Listing status distribution bars (Published, Paused, Archived) and
  *   concise current activity indicators.
  *
- * Renders nothing until authoritative backend summary data is provided.
+ * Shows localized loading/error states when authoritative summary data is
+ * being fetched or failed to load.
  */
 export function RentalOverview({
     summary,
+    loading = false,
+    error = "",
+    onRetry,
     defaultRole = "all",
 }: RentalOverviewProps) {
     const [role, setRole] = useState<BookingAnalyticsRole>(defaultRole);
+
+    if (loading && !summary) {
+        return (
+            <section
+                aria-label="Rental analytics overview"
+                role="status"
+                className="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground sm:px-5"
+            >
+                Loading overview...
+            </section>
+        );
+    }
+
+    if (error && !summary) {
+        return (
+            <section
+                aria-label="Rental analytics overview"
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-5 text-sm text-destructive sm:px-5"
+            >
+                <span>{error}</span>
+                {onRetry && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onRetry}
+                    >
+                        Retry
+                    </Button>
+                )}
+            </section>
+        );
+    }
 
     if (!summary) {
         return null;
