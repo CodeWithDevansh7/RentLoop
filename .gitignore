@@ -29,3 +29,6 @@ Thumbs.db
 
 # Generated Prisma Client
 /backend/src/generated/prisma/
+
+# docs
+/docs/
