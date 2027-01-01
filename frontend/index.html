@@ -5,23 +5,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RentLoop — College Rental Marketplace</title>
-    <script>
-      (function () {
-        var theme = "dark";
-        try {
-          if (localStorage.getItem("rentloop-theme") === "light") {
-            theme = "light";
-          }
-        } catch (e) {}
-        var root = document.documentElement;
-        if (theme === "dark") {
-          root.classList.add("dark");
-        } else {
-          root.classList.remove("dark");
-        }
-        root.style.colorScheme = theme;
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

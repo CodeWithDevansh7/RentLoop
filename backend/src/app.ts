@@ -1,6 +1,9 @@
 import express from "express";
 import helmet from "helmet";
 
+import { fileURLToPath } from "node:url";
+import { extname } from "node:path";
+
 import { env } from "./config/env.js";
 
 import { requestContext } from "./middleware/request-context.js";
@@ -32,9 +35,19 @@ app.use(helmet({
     strictTransportSecurity: isProduction
         ? { maxAge: 31536000 }
         : false,
+
     contentSecurityPolicy: {
         directives: {
-            "upgrade-insecure-requests": isProduction ? [] : null
+            "img-src": [
+                "'self'",
+                "data:",
+                "blob:",
+                "https://res.cloudinary.com",
+                "https://*.googleusercontent.com"
+            ],
+
+            "upgrade-insecure-requests":
+                isProduction ? [] : null
         }
     }
 }));
@@ -56,6 +69,34 @@ app.use("/api/v1", catalogRoutes);
 app.use("/api/v1/listings", listingRoutes);
 app.use("/api/v1/bookings", bookingRoutes);
 app.use("/api/v1/dashboard", dashboardRoutes);
+
+
+if (isProduction) {
+    const frontendDist = fileURLToPath(
+        new URL("../../frontend/dist/", import.meta.url)
+    );
+
+    app.use(["/api", "/health"], notFound);
+
+    app.use(express.static(frontendDist, {
+        index: false,
+        cacheControl: false
+    }));
+
+    app.get("/{*splat}", (req, res, next) => {
+        if (
+            extname(req.path) ||
+            !req.accepts("html")
+        ) {
+            return next();
+        }
+
+        res.sendFile("index.html", {
+            root: frontendDist,
+            cacheControl: false
+        });
+    });
+}
 
 app.use(notFound);
 app.use(errorHandler);

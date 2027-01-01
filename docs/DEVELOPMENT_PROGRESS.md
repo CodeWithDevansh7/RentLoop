@@ -1,7 +1,7 @@
 # RentLoop — Development Progress
 
-**Last updated:** 2026-12-31 (Phase 10 implementation checkpoint)\
-**Status:** Phases 1–10 implemented; Phase 10 visual iteration and navigation refinements accepted by the developer. Latest explicitly reported frontend verification: 169/169 tests, 0 lint errors and successful build, before the final landing/branding refinements. Rerun final frontend checks before committing. Phase 11 — Reviews, Notifications and Background Jobs (including dashboard summary) is next.
+**Last updated:** 2027-01-01 (Phase 11 completion checkpoint)  
+**Status:** Phases 1–11 implemented; MVP feature development complete. Developer reports final backend regression passing (480/480), frontend verification passing (178/178), manual testing complete and Phase 11 finished. Total: 658 passing automated tests across the two packages. Phase 12 (Testing, Docker and CI/CD) is next; Phase 13 (Deployment and Documentation) follows. Production deployment has not yet been verified.
 
 ## Completed Phases
 
@@ -16,10 +16,11 @@
 - [x] Phase 8 — Booking Engine and Concurrency Control (backend, functional frontend and final verification)
 - [x] Phase 9 — Handover, Return and Rental Lifecycle (backend, functional frontend and final verification)
 
-- [x] Phase 10 — Frontend Integration and UI/UX Polishing (implementation complete; final post-refinement regression pending)
+- [x] Phase 10 — Frontend Integration and UI/UX Polishing (complete; subsequent frontend regression passed in Phase 11)
+
+- [x] Phase 11 — Reviews, Notifications and Background Jobs (implementation and regression complete; developer-reported manual verification)
 
 ## Upcoming Phases
-- [ ] Phase 11 — Reviews, Notifications and Background Jobs
 - [ ] Phase 12 — Testing, Docker and CI/CD
 - [ ] Phase 13 — Deployment and Documentation
 
@@ -485,8 +486,8 @@ Implementation complete per developer reports and accepted visual refinements. T
 ### 10.5.1 — Dashboard, profile, onboarding and login
 
 - [x] Dashboard layout with greeting/college, bounded rental and listing previews, role filters, attention items, upcoming exchanges and recent history. Separate borrowing/lending labels and meaningful status colors.
-- [x] New-user getting-started dashboard with marketplace and create-listing actions. isConfirmedNewUser() requires successful zero-item responses from all-role bookings, booking history and own listings; loading/error or terminal-only history is not mistaken for a new user. No extra requests or persisted new-user flag.
-- [x] RentalOverview presentation and zero-data guards prepared for authoritative analytics; deliberately not connected to fabricated totals or counts inferred from paginated previews.
+- [x] New-user getting-started dashboard with marketplace and create-listing actions. Initially detected new users from successful empty preview responses. Superseded in Phase 11 by isNewUserFromSummary() using authoritative backend counts; null summary never implies a new user. No persisted new-user flag.
+- [x] RentalOverview presentation and zero-data guards prepared for authoritative analytics in Phase 10; connected to the actual dashboard summary in Phase 11. No fabricated totals or counts inferred from paginated previews.
 - [x] Profile layout improved; Google-managed identity remains read-only, optional college/personal/contact fields and consent/privacy explanations retained.
 - [x] Onboarding styled as a form with existing college search/manual entry and supported optional profile inputs; accepted by developer. Kept the simple working Google-only login rather than further redesigning it.
 - [x] Existing APIs and auth/router guards retained.
@@ -507,13 +508,13 @@ Implementation complete per developer reports and accepted visual refinements. T
 - Targeted branding/new-user refinements: 166 passing tests (12 files); lint 0 errors, 24 warnings; build passed.
 - Initial 10.5.2 report: 169 passing tests (13 files); lint 0 errors, 25 warnings (reported React effect warnings); build passed. Vite reported a 562.47 kB minified chunk-size advisory.
 - Final landing redesign, wordmark cleanup and navigation changes happened after the last explicit automated report. Desktop light/dark visuals provided and design accepted; the final repository diff and post-refinement automated results have not been independently inspected in this chat.
-- [ ] Before committing: rerun frontend npm test, npm run lint and npm run build, inspect changed files and git diff --check; address genuine errors/regressions and document remaining warnings.
-- [ ] Verify guest/authenticated home navigation, scroll-to-top, marketplace category links and CTA routing; responsive layout and keyboard/focus behavior in both themes; smoke-test critical two-account rental flows.
-- [ ] Commit only intended Phase 10 changes and this tracker after verification. No backend contract or schema change was reported.
+- [x] Subsequent Phase 11 frontend tests, lint and build completed (178 tests, zero lint errors); remaining warnings documented below. Final repository diff not independently inspected here.
+- Developer accepted the landing/navigation design and reported subsequent manual testing complete; individual responsive and keyboard scenarios were not separately recorded.
+- Phase 10 implementation accepted. No backend contract or schema change was reported during Phase 10.
 
-Deferred to Phase 11: authoritative dashboard status distribution and listing analytics; review-backed ratings and review UI; transactional email and scheduled worker. Actual final product-demo screenshots remain optional until suitable sanitized data and completed analytics are available.
+The dashboard analytics, review-backed ratings and review UI, transactional email and scheduled worker deferred from Phase 10 were completed in Phase 11. Sanitized product-demo screenshots remain optional.
 
-## Implemented API Surface through Phase 10
+## Implemented API Surface through Phase 11
 
 All application routes are under /api/v1 unless otherwise noted.
 
@@ -551,7 +552,11 @@ All application routes are under /api/v1 unless otherwise noted.
 | POST   | /bookings/:bookingId/return/code   | Lender generates return verification code            |
 | POST   | /bookings/:bookingId/return/verify | Borrower verifies and completes active rental        |
 
-The finalized API_CONTRACTS.md remains authoritative. No changes to the canonical database schema or migrations were required in Phases 6–9.
+| GET    | /dashboard                         | Authoritative listing and incoming/outgoing booking counts |
+| POST   | /bookings/:bookingId/review          | Borrower creates one review for a completed rental |
+| GET    | /listings/:listingId/reviews          | Paginated listing reviews, subject to listing visibility |
+
+The finalized API_CONTRACTS.md remains authoritative, with the approved Phase 11 dashboard extension recorded below. Verify the local API_CONTRACTS.md reflects that extension before final documentation. No changes to the canonical database schema or migrations were required in Phases 6–9; Phase 11 reuses the existing Review and NotificationOutbox tables.
 
 ## Reusable Backend Conventions for Remaining Phases
 
@@ -570,62 +575,138 @@ The finalized API_CONTRACTS.md remains authoritative. No changes to the canonica
 - Generic rate limiting is best-effort, in-process, bounded and reset on restart. No Redis or distributed cache is required for MVP.
 - Refresh coordination uses Web Locks where available; unsupported browsers can only coalesce within one tab. Strict database reuse detection remains authoritative and may require re-login. Broadcast notifications and refresh-failure blocking are in-memory, not durable across reloads/crashes.
 - Already transmitted refresh operations are allowed to settle before logout revocation; queued refreshes/retries are invalidated. Ambiguous network failures are not blindly replayed.
-- Implement bounded expired-session family/token-history cleanup in the background worker; retain consumed hashes until session expiry.
-- Cloudinary development smoke passed per developer; production configuration and least-privilege credentials remain to verify. Configure transactional email in Phase 11.
+- Bounded expired-session family/token-history cleanup is implemented; retain consumed hashes until session expiry. Verify worker operation in production.
+- Cloudinary development smoke passed per developer; production configuration and least-privilege credentials remain to verify. Brevo transactional email configured and development sending verified; production credentials, sender/domain configuration and deliverability remain to verify.
 - Keep readiness migration requirements synchronized with future schema changes.
 - Preserve canonical custom migration SQL; never use db push for production.
-- Reviews, dashboard summary, background worker/outbox delivery, expired session cleanup and reminders remain to be implemented and tested. Booking and listing transactional outbox intents already exist. Verified handover and return are complete.
-- Phase 10 UI implementation is complete. Final post-refinement regression, responsive checks and commit remain to be confirmed. Dashboard analytics must use the Phase 11 summary endpoint; never derive distribution totals from paginated cards. Product screenshots are optional after final analytics/review integration.
+- Review, dashboard, background worker/outbox, expired session cleanup and reminder implementations completed in Phase 11. Deploy the separate worker and verify it runs reliably.
+- Phase 10 UI and Phase 11 frontend integration complete. Dashboard analytics use the authoritative summary endpoint, not paginated cards. Final production browser smoke checks and optional sanitized screenshots remain.
 - OpenAPI documentation, production least privilege, Docker packaging, CI/CD, deployment and final repository cleanup remain pending. Use meaningful comments explaining engineering decisions, genuine Git history and a reproducible README; remove debug logs, unused imports and redundant abstractions without weakening correctness. Target deployment by 2027-01-01, subject to verification and available time.
 
-## Next Development Work — Phase 11: Reviews, Notifications and Background Jobs
-
-Phase 11 closes the remaining MVP product functionality, including the dashboard summary deferred from Phase 10. Work incrementally; the existing four finalized specification files remain authoritative. The following order is proposed to deliver the visible dashboard first, then reviews and background delivery.
+## Phase 11 — Reviews, Notifications and Background Jobs (2026-12-31–2027-01-01)
 
 ### 11.1 — Authoritative dashboard summary and analytics
 
-- [ ] Audit existing dashboard DTO, API client, RentalOverview, booking-read effective-status helpers, listing repository and database-clock handling.
-- [ ] Implement authenticated/onboarded GET /api/v1/dashboard per API_CONTRACTS.md §10. Counts scoped to current user (incoming = lender, outgoing = borrower); listingCounts published/paused/archived. Use a single SQL read or consistent snapshot and one authoritative read instant; no mutation on GET.
-- [ ] Extend the documented summary contract narrowly to include separate completed, cancelled, rejected and expired counts per role for the approved chart design, retaining aggregate history and asOf. NO_SHOW is an EXPIRED closed reason, not its own booking status. Update API documentation/types together; ensure history is sum of terminal statuses and overdue is a subset of active, never an additional slice.
-- [ ] Integrate actual summary data into RentalOverview: booking donut/pie chart, listing-status distribution/progress bars, role filtering, accessible legends, exact counts and percentages, meaningful loading/error/zero-data behavior. Keep bounded preview queries and accepted new-user experience. Do not derive totals from paginated lists or add fake data.
-- [ ] Test authorization, role scoping, all statuses, effective pending/no-show expiry, overdue and zero cases; test chart calculations and successful/error integration.
+- [x] Authenticated and onboarded GET /api/v1/dashboard; no request body or query parameters. Use PostgreSQL aggregations under a consistent read snapshot and one database-clock reading.
+- [x] Listing counts scoped to owner; incoming bookings are lending, outgoing bookings are borrowing. Counts are independent of paginated previews.
+- [x] Preserve effective pending deadline and confirmed no-show expiry, inclusive IST date semantics, and overdue as a subset of ACTIVE. NO_SHOW is an expiry reason, not a status.
+- [x] Extend summary counts to individual completed, cancelled, rejected and expired states while retaining aggregate history and asOf.
+- [x] Integrate existing RentalOverview with authenticated dashboard-api.ts, independent fetch, localized loading/error/retry handling, role filters, seven-status donut chart, accessible legend and listing distribution progress bars. No additional chart library or dashboard redesign.
+- [x] Replace preview-based new-user detection with zero authoritative summary counts; no new-user state on missing/loading/error summary. History/overdue never create duplicate chart segments.
+- [x] Backend and frontend automated coverage; developer confirmed charts, filters and progress bars working in browser.
+
+Approved dashboard response extension (outer success envelope retained; each incoming/outgoing object has the same shape):
+
+```ts
+type DashboardBookingStatusCounts = {
+    pending: number;
+    confirmed: number;
+    active: number;
+    overdue: number;
+    completed: number;
+    cancelled: number;
+    rejected: number;
+    expired: number;
+    history: number;
+};
+
+type DashboardSummaryData = {
+    listingCounts: {
+        published: number;
+        paused: number;
+        archived: number;
+    };
+    incoming: DashboardBookingStatusCounts;
+    outgoing: DashboardBookingStatusCounts;
+    asOf: string;
+};
+```
+
+history = completed + cancelled + rejected + expired. overdue is included in active. asOf is an ISO timestamp. The API contract document should reflect these approved additive fields if not already updated.
 
 ### 11.2 — Borrower reviews and listing ratings
 
-- [ ] Implement POST /bookings/:bookingId/review and GET /listings/:listingId/reviews per API_CONTRACTS.md §10; only actual borrower on a COMPLETED booking, unique bookingId primary key, lock listing and recheck eligibility; concurrent duplicates return 409.
-- [ ] Validate integer rating 1–5 and optional trimmed comment <=1000 characters. No review edits/deletes, no lender/self-review; archived listing remains reviewable by actual completed borrower. Public reviews only for published items or owner of own hidden item, with pagination and safe PublicUser DTO.
-- [ ] Compute rating/count from existing reviews (no denormalized counter), integrate listing/detail and relevant booking reviewed state; verify any existing rating placeholders.
-- [ ] Add concise review submission and listing-review UI, empty states, real PostgreSQL authorization/concurrent duplicate tests and frontend tests.
+- [x] POST /bookings/:bookingId/review: authenticated/onboarded actual borrower only; COMPLETED rental; integer rating 1–5, optional trimmed comment up to 1000 characters. Archived listings remain reviewable by eligible borrowers.
+- [x] Reuse listing transaction and lock protocol; fresh eligibility checks and Review.bookingId primary-key uniqueness; duplicate submissions, including concurrent requests, return 409 DUPLICATE_REVIEW. No review edit/delete or lender review.
+- [x] GET /listings/:listingId/reviews: paginated, newest first with bookingId tie-breaker; published listings publicly visible, hidden listing reviews owner-only. Expose safe author identity, rating, optional comment and creation timestamp, not private contacts.
+- [x] Calculate listing average (one decimal) and count from completed-rental reviews, including across pages. No denormalized counters; empty rating is null/count zero.
+- [x] Booking detail exposes reviewed and REVIEW only for eligible unreviewed completed borrower bookings.
+- [x] Frontend review modal with interactive stars, optional comment, validation, single-flight submission, accessible dismissal and refetch after success or stale eligibility.
+- [x] Listing review section with rating summary, avatar/initials, plain-text comments, IST dates and paginated loading/error/empty states. Marketplace and listing detail use actual backend ratings.
+- [x] Shared pagination-nav.tsx for Marketplace, My Listings and reviews. Preserve URL filters/page size, reset page on filters, recover from empty later pages, use backend meta.hasNext without fabricated total page counts.
+- [x] Review authorization, visibility, concurrent duplicate, ordering, pagination and rating integration tests; frontend API, payload, validation and eligibility tests; manual testing reported complete.
 
 ### 11.3 — Transactional email foundation
 
-- [ ] Choose a simple transactional email provider with developer approval, bounded timeout, typed configuration and a minimal adapter/test double. No live credentials in Git/logs.
-- [ ] Implement email templates for contracted booking events and return reminders; only necessary information and signed-in booking link. Resolve recipient's current Google email privately, never expose counterpart contacts or verification codes.
-- [ ] Audit existing transactionally inserted outbox intents against the event/recipient matrix. Preserve unique (booking_id,event_type,recipient_id) and atomic booking/outbox writes; avoid duplicate intent infrastructure.
+- [x] Brevo selected; minimal reusable native-fetch provider, MAIL_API_KEY and MAIL_FROM configuration, bounded provider timeout, typed delivery outcomes and deterministic fake provider tests. Worker requires valid mail configuration when enabled.
+- [x] Templates for booking request, approval, rejection, cancellation, expiry and due/overdue return reminders. Reuse existing outbox intents and recipient rules; signed-in booking links; no verification codes, counterpart contacts or credentials in emails/logs.
+- [x] Development Brevo email delivery verified by developer, including sending to another valid recipient rather than only the sender's address.
+- [x] Distinguish definite non-delivery from ambiguous delivery; stable outbox UUID used for provider idempotency where supported. Avoid exposing raw provider failures or secrets.
 
-### 11.4 — Durable outbox delivery worker
+### 11.4 — PostgreSQL transactional outbox worker
 
-- [ ] Claim one ready PENDING row per short transaction via parameterized FOR UPDATE SKIP LOCKED, fresh claim_id, two-minute lease longer than provider timeout, attempt increment; commit before external email call.
-- [ ] Conditional finalization on CLAIMED + matching claim_id. SENT on known success; definite transient non-delivery retries after 1/2/4/8 minutes (maximum five attempts), definite permanent failure/exhaustion FAILED. Expired lease or ambiguous delivery -> UNCERTAIN, no blind resend absent reliable provider deduplication.
-- [ ] Use stable outbox UUID as provider idempotency key if supported. Sanitize diagnostic logs; preserve dashboard as authoritative. External exactly-once delivery is not guaranteed.
-- [ ] Test concurrent claims, stale claim ownership, success/retry/failure/uncertain and state machine invariants on real PostgreSQL using a fake provider. Never hold outbox locks while acquiring listing locks.
+- [x] Bounded claims using FOR UPDATE SKIP LOCKED, fresh claim UUID, two-minute lease and attempt increment in a short transaction.
+- [x] Resolve/dispatch email outside database transactions; conditional finalization requires current matching claim, CLAIMED status and valid lease. Stale workers cannot overwrite another claim.
+- [x] SENT on confirmed provider acceptance; retries only for definite transient non-delivery, bounded exponential backoff (1/2/4/8 minutes, maximum five attempts); definite permanent failure/exhaustion FAILED.
+- [x] Uncertain provider response, ambiguous network failure or expired lease becomes UNCERTAIN, without blind resend; no guarantee of external exactly-once delivery. SKIPPED for ineligible reminders; current authoritative booking state controls eligibility.
+- [x] Preserve unique booking/event/recipient intent and atomic booking/outbox writes. Notification failure does not roll back committed bookings. No Redis, queue service, or external calls under database locks.
+- [x] Real PostgreSQL tests cover claims, contention, stale ownership, retry and terminal outcomes, uncertain delivery and failure isolation.
 
-### 11.5 — Expiry, reminder and cleanup jobs
+### 11.5 — Scheduled background jobs
 
-- [ ] Implement bounded, nonoverlapping minute scheduler in worker process from same codebase/image, with restart rescans and graceful shutdown.
-- [ ] Reuse existing listing-lock/reconciliation services for overdue PENDING deadlines and CONFIRMED no-show expiry; release claims atomically and insert existing outbox intents. Do not duplicate business rules or depend on scheduler timeliness for action eligibility.
-- [ ] RETURN_DUE only for ACTIVE on due day IST (skip if missed); RETURN_OVERDUE once for ACTIVE past due date. Deduplicate durable intent and recheck eligibility before dispatch; mark completed/ineligible reminders SKIPPED.
-- [ ] Clean expired session families/token history in bounded batches under session locks; preserve consumed token hashes until expiry.
-- [ ] Test delayed worker, duplicate ticks, missed reminders, completed-before-dispatch, concurrency and failure isolation. No public jobs/retry endpoints or notification center.
+- [x] Bounded pending-expiry and confirmed-no-show reconciliation using existing listing lock and reconciliation service; atomically close bookings, clear contacts, release relevant claims and insert appropriate notification intents.
+- [x] Due-day and once-overdue reminders based on ACTIVE state and IST date. Durable deduplication and recheck at dispatch; completed or outdated reminders skipped.
+- [x] Bounded expired-session cleanup using session locks; cascading refresh-token deletion; consumed token hashes retained until session expiry to preserve reuse detection.
+- [x] Separate worker process from same backend codebase; bounded nonoverlapping minute scheduler; graceful shutdown and restart rescans.
+- [x] Development worker script (npm run worker:dev) and production worker script (npm run worker).
+- [x] Real PostgreSQL background-job tests for eligibility, deduplication, reconciliation, cleanup and isolation. API booking correctness remains independent of scheduler timing.
 
 ### 11.6 — Integration and completion gate
 
-- [ ] Verify dashboard, review and rating flows with demo data and two accounts; confirm emails through safe development/test provider.
-- [ ] Run full backend and frontend tests, lint and builds; review auth/privacy, outbox delivery safety, concurrency and regression on real PostgreSQL.
-- [ ] If useful, capture sanitized product screenshots (marketplace, detail/calendar, booking management, dashboard, listing management) for the demo/README or compact landing showcase; no private emails, phone numbers, tokens or verification codes.
-- [ ] Update API_CONTRACTS.md with approved dashboard extension and update this progress tracker. Commit Phase 11 with a descriptive message after verification.
+- [x] Dashboard and frontend review/rating/pagination integration completed without redesigning accepted pages, modifying backend for frontend tasks or adding frontend dependencies.
+- [x] Developer reported manual testing complete, including dashboard verification and working Brevo delivery. Individual manual scenario logs were not supplied.
+- [x] Full real PostgreSQL backend regression: 480/480 tests passing across 37 test files (developer report). Initial three return-lifecycle assertions expected no actions after completion; updated borrower expectation for new REVIEW action rather than changing lifecycle business rules.
+- [x] Latest frontend verification: 178/178 tests across 16 files. Lint: 0 errors, 29 warnings (React effects baseline plus new review-component warnings). TypeScript and Vite production build passed; 569.36 kB minified JS chunk (162.87 kB gzip) advisory remains.
+- [x] Total 658 passing automated tests across backend and frontend. Latest reported verification is developer-run, not independently rerun in this chat.
+- [x] Phase 11 declared complete by developer; Git commit instructions provided. Local Git commit hash, final API document revision and latest backend lint/build output were not supplied separately.
+- [ ] Ensure local API_CONTRACTS.md includes the approved additive dashboard fields; synchronize this tracker with project sources and local docs. Production-only checks, OpenAPI and remaining documentation continue in Phases 12–13.
 
-Phase 12 remains testing, Docker packaging and CI/CD. Phase 13 remains deployment, documentation and demo. Keep the January 1, 2027 target aspirational; prioritize verified core functionality and deployment over optional polish. Do not introduce Redis, BullMQ, a notification center, microservices, payments or unrelated scope.
+## Next Development Work — Phase 12: Testing, Docker and CI/CD
+
+### 12.1 — Production readiness
+
+- [ ] Inspect actual env examples, scripts, health endpoints, application/server/worker entry points and existing Docker/CI files; reuse current setup.
+- [ ] Serve built SPA and REST API through one HTTPS origin; preserve client-side deep links and API/health JSON errors.
+- [ ] Review production TLS, exact origin and callback, Secure cookies, CSP, narrow proxy trust, safe logs, secrets, readiness, graceful shutdown and bounded connection pools. Keep test fixtures and credentials out of production.
+- [ ] Verify runtime configuration for API and worker, without changing booking invariants or authentication behaviour.
+
+### 12.2 — Docker packaging
+
+- [ ] Add or finalize minimal multi-stage image with pinned compatible Node, committed lockfiles, generated Prisma Client, compiled backend, built frontend, required production dependencies and non-root runtime.
+- [ ] Reuse same image for API and worker commands; keep PostgreSQL 17, persistence and health checks.
+- [ ] Verify local container build/start, SPA, API, readiness and worker; use prisma migrate deploy, never db push; preserve canonical migrations.
+
+### 12.3 — GitHub Actions CI/CD
+
+- [ ] One concise CI workflow, install from lockfiles, generate Prisma Client, migrate an isolated real PostgreSQL 17 test database, run lint/typecheck, tests and builds for both packages.
+- [ ] Keep shared-database integration files isolated/sequential while exercising concurrency inside tests. Use safe test secrets and mocked providers.
+- [ ] Confirm CI passes before deploying; select provider-supported deployment/migration path only after hosting choice. Review remaining lint warnings without suppressing legitimate issues.
+
+### 12.4 — Completion gate
+
+- [ ] Verify Docker and CI execution, retain 658 passing-test baseline, update documentation and commit only after approval. No additional MVP product features.
+
+## Upcoming — Phase 13: Deployment and Documentation
+
+- [ ] Select affordable hosting supporting one HTTPS application origin, PostgreSQL 17 and an always-on worker; verify current pricing/limits and obtain approval for paid services.
+- [ ] Provision production database/credentials and backup plan; apply migrations safely. Deploy API + built SPA and worker from same image; configure health and operational logs.
+- [ ] Configure production origin, Google OAuth callback/consent, Cloudinary and Brevo credentials/sender; verify TLS, authorization, cookie/security behaviour.
+- [ ] Production smoke tests: guest browse, real OAuth, onboarding, upload, request/approve, verification handover/return, dashboard/review, email and background worker. Verify failure recovery without using private user data in public demos.
+- [ ] Complete OpenAPI 3.1 spec and development-only or restricted Swagger UI according to API_CONTRACTS.md; validate spec in CI.
+- [ ] Final README: reproducible setup, environment placeholders, migrations, tests, Docker, worker, deployment, architecture and concurrency/delivery trade-offs; add sanitized screenshots/demo link if useful.
+- [ ] Final repository cleanup, documentation sync, production smoke verification and approved commit/push. No unsupported assurances or fabricated metrics.
+
+Target: complete Phases 12–13 as quickly as practical (developer aims for about one hour), subject to hosting, verification and secure configuration. Prioritize a working deployed MVP over optional polish. No Redis, BullMQ, notification center, payments, microservices or other scope expansion.
 
 ## Source of Truth
 

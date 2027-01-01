@@ -10,7 +10,6 @@ datasource db {
   provider = "postgresql"
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model AuthSession {
   id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String         @map("user_id") @db.Uuid
@@ -26,7 +25,7 @@ model AuthSession {
   @@map("auth_sessions")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model Booking {
   id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   listingId            String               @map("listing_id") @db.Uuid
@@ -72,7 +71,7 @@ model Booking {
   @@map("bookings")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model CalendarClaim {
   listingId String   @map("listing_id") @db.Uuid
   claimDate DateTime @map("claim_date") @db.Date
@@ -96,8 +95,7 @@ model Category {
   @@map("categories")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+
 model College {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String    @db.VarChar(160)
@@ -108,8 +106,7 @@ model College {
   @@map("colleges")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+
 model ListingImage {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   listingId          String   @map("listing_id") @db.Uuid
@@ -123,7 +120,7 @@ model ListingImage {
   @@map("listing_images")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model Listing {
   id                      String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ownerId                 String          @map("owner_id") @db.Uuid
@@ -154,7 +151,7 @@ model Listing {
   @@map("listings")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model NotificationOutbox {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   bookingId   String    @map("booking_id") @db.Uuid
@@ -178,7 +175,7 @@ model NotificationOutbox {
   @@map("notification_outbox")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model RefreshToken {
   id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sessionId  String      @map("session_id") @db.Uuid
@@ -194,7 +191,7 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model Review {
   bookingId String   @id @map("booking_id") @db.Uuid
   rating    Int      @db.SmallInt
@@ -205,7 +202,7 @@ model Review {
   @@map("reviews")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model User {
   id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   googleSub          String               @unique @map("google_sub") @db.VarChar(255)
@@ -230,7 +227,7 @@ model User {
   @@map("users")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+
 model VerificationCode {
   bookingId             String    @map("booking_id") @db.Uuid
   operation             String

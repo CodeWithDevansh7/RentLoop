@@ -15,7 +15,8 @@
     "test:db:migrate": "prisma migrate deploy --config prisma.test.config.ts",
     "db:generate": "prisma generate",
     "worker:dev": "tsx src/worker.ts",
-    "worker": "node dist/worker.js"
+    "worker": "node dist/worker.js",
+    "db:migrate": "prisma migrate deploy"
   },
   "engines": {
     "node": ">=26.13.0 <27"
@@ -37,6 +38,7 @@
     "multer": "2.5.0",
     "openid-client": "6.9.1",
     "pg": "8.23.1",
+    "prisma": "7.10.1",
     "sharp": "0.35.6",
     "zod": "4.6.7"
   },
@@ -48,7 +50,6 @@
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "oxlint": "1.99.0",
-    "prisma": "7.10.1",
     "supertest": "7.3.2",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
