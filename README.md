@@ -4,6 +4,8 @@ RentLoop is a college-focused peer-to-peer rental marketplace for borrowing and 
 
 The system is designed around transactional consistency: concurrent requests must never double-book the same item, and a delayed background job must never compromise booking correctness.
 
+**Live demo:** [rentloop-web.thankfulsmoke-e6b3657f.centralindia.azurecontainerapps.io](https://rentloop-web.thankfulsmoke-e6b3657f.centralindia.azurecontainerapps.io) *(scales to zero when idle, so the first request may take a few seconds to wake up)*
+
 ## Features
 
 - Google sign-in, college onboarding, profiles and consent-based contact sharing.
@@ -26,8 +28,9 @@ Payments and physical coordination are external to the application.
 | Database | PostgreSQL 17, Prisma ORM 7, Prisma Migrate, parameterized SQL |
 | Authentication | Google OpenID Connect, OAuth 2.0, JWT, rotating opaque refresh tokens |
 | Media and email | Cloudinary, Sharp, Brevo |
-| Background processing | Scheduled worker, PostgreSQL transactional outbox |
-| Testing and DevOps | Vitest, Supertest, Oxlint, Docker, Docker Compose, GitHub Actions |
+| Background processing | Scheduled worker (`--once` / loop), PostgreSQL transactional outbox, GitHub Actions cron |
+| Testing and DevOps | Vitest, Supertest, Oxlint, Docker, Docker Compose, GitHub Actions, GitHub Container Registry |
+| Production hosting | Azure Container Apps (Consumption, scale-to-zero), Neon PostgreSQL |
 
 ## System architecture
 
@@ -35,15 +38,14 @@ RentLoop uses a modular monolith backed by PostgreSQL. The API and background wo
 
 ```mermaid
 flowchart LR
-    B[Browser] -->|HTTPS| A[Express API and React SPA]
-    A --> P[(PostgreSQL)]
+    B[Browser] -->|HTTPS| A["Azure Container Apps\n(Express API + React SPA)"]
+    A --> P[("Neon PostgreSQL")]
     A --> G[Google OIDC]
     A --> C[Cloudinary]
-    W[Background worker] --> P
+    W["GitHub Actions Cron\n(worker.js --once, every 15m)"] --> P
     W --> E[Brevo]
-    CI[GitHub Actions] --> I[Docker image]
-    I -.-> A
-    I -.-> W
+    R["GitHub Container Registry\n(ghcr.io)"] -.->|Docker image| A
+    R -.->|Docker image| W
 ```
 
 Express serves the compiled React application and REST API through one origin in production. Development uses Vite's API proxy. Controllers handle HTTP, services own business rules and transaction boundaries, and repositories use Prisma Client for database access.
@@ -248,11 +250,34 @@ The multi-stage image runs as a non-root user and contains the compiled API, wor
 | --- | --- |
 | Migration (run before application startup) | `npm run db:migrate` |
 | API and SPA | `node dist/server.js` |
-| Worker | `node dist/worker.js` |
+| Worker (continuous loop) | `node dist/worker.js` |
+| Worker (single scheduled tick) | `node dist/worker.js --once` |
 
-Use a private PostgreSQL connection, an HTTPS public origin, deployment-specific trusted proxy configuration and appropriate connection limits. The API and worker support graceful shutdown. The local production-image smoke test verified fresh migrations, SPA deep links, REST responses, readiness, worker startup and graceful shutdown.
+### Production setup
 
-**Deployment status:** local production image verified. Add the hosted URL after production deployment and provider smoke tests are confirmed.
+RentLoop is deployed using a low-cost, scale-to-zero architecture built around the same Docker image:
+
+- **Web app (API + React SPA):** Hosted on **Azure Container Apps** (Consumption plan, `minReplicas: 0`, `maxReplicas: 1`, target port `5000`, `0.25 vCPU / 0.5 GiB`). Serves frontend and API from one HTTPS origin so HttpOnly cookies, Google OAuth and CSRF protection work without cross-origin workarounds.
+- **Database:** Hosted on **Neon PostgreSQL** with Prisma migrations applied via `npm run db:migrate`.
+- **Container registry:** Published to **GitHub Container Registry** (`ghcr.io/codewithdevansh7/rentloop:latest`).
+- **Media & email:** **Cloudinary** for listing images and **Brevo** for transactional emails.
+- **Background worker:** Runs every 15 minutes via `.github/workflows/worker.yml` (**GitHub Actions** cron + manual `workflow_dispatch`), pulling the production image and executing `node dist/worker.js --once` with encrypted repository secrets. This avoids running an always-on worker container and avoids Azure Express environment limitations for Container Apps Jobs.
+
+> **Note:** GitHub Actions scheduled runs may be delayed slightly during peak load, and public repositories pause scheduled workflows after 60 days without commits.
+
+### Redeploying changes
+
+1. Commit and push changes to GitHub.
+2. Rebuild and push the image:
+
+```bash
+docker build -t ghcr.io/codewithdevansh7/rentloop:latest .
+docker push ghcr.io/codewithdevansh7/rentloop:latest
+```
+
+3. Restart or update the `rentloop-web` Container App revision in Azure to pull the new image. The GitHub Actions worker picks up the latest image automatically on its next scheduled run.
+
+**Deployment status:** live at [rentloop-web.thankfulsmoke-e6b3657f.centralindia.azurecontainerapps.io](https://rentloop-web.thankfulsmoke-e6b3657f.centralindia.azurecontainerapps.io).
 
 ## Repository structure
 
@@ -267,9 +292,9 @@ RentLoop/
 │   ├── src/                # React pages and components
 │   ├── public/             # Static assets
 │   └── package.json
-├── .github/workflows/      # CI
+├── .github/workflows/      # CI and scheduled background worker (worker.yml)
 ├── Dockerfile
-├── docker-compose.yml
+├── compose.yaml
 └── README.md
 ```
 
