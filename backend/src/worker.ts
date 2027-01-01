@@ -6,9 +6,11 @@ import {
 
 import {
     runWorkerLoop,
+    runWorkerTick,
 } from "./workers/scheduler.js";
 
 const shutdown = new AbortController();
+const runOnce = process.argv.includes("--once");
 
 process.once("SIGINT", () => {
     shutdown.abort();
@@ -22,12 +24,21 @@ async function main(): Promise<void> {
     try {
         const provider = createConfiguredEmailProvider();
 
-        console.info("RentLoop background worker started");
+        if (runOnce) {
+            console.info("RentLoop background worker tick started");
 
-        await runWorkerLoop(
-            provider,
-            shutdown.signal
-        );
+            await runWorkerTick(
+                provider,
+                shutdown.signal
+            );
+        } else {
+            console.info("RentLoop background worker started");
+
+            await runWorkerLoop(
+                provider,
+                shutdown.signal
+            );
+        }
 
     } finally {
         await prisma.$disconnect();
