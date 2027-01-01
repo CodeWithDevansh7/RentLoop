@@ -1,0 +1,60 @@
+name: RentLoop Background Worker
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: rentloop-worker
+  cancel-in-progress: false
+
+jobs:
+  run-worker:
+    name: Run Worker Tick
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Run background worker once
+        env:
+          NODE_ENV: production
+          PORT: "5000"
+          APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OAUTH_FLOW_SECRET: ${{ secrets.OAUTH_FLOW_SECRET }}
+          VERIFICATION_SECRET: ${{ secrets.VERIFICATION_SECRET }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          MAIL_API_KEY: ${{ secrets.MAIL_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: |
+          docker run --rm \
+            -e NODE_ENV \
+            -e PORT \
+            -e APP_ORIGIN \
+            -e DATABASE_URL \
+            -e GOOGLE_CLIENT_ID \
+            -e GOOGLE_CLIENT_SECRET \
+            -e GOOGLE_REDIRECT_URI \
+            -e ACCESS_TOKEN_SECRET \
+            -e CSRF_SECRET \
+            -e OAUTH_FLOW_SECRET \
+            -e VERIFICATION_SECRET \
+            -e CLOUDINARY_CLOUD_NAME \
+            -e CLOUDINARY_API_KEY \
+            -e CLOUDINARY_API_SECRET \
+            -e MAIL_API_KEY \
+            -e MAIL_FROM \
+            ghcr.io/codewithdevansh7/rentloop:latest \
+            node dist/worker.js --once
